@@ -42,6 +42,19 @@ uv run ruff check .     # 程式碼檢查
 uv run ruff format .    # 自動排版
 ```
 
+### 試玩用的假資料
+
+`examples/` 有可以直接匯入的假資料：
+
+- `mock-subscribers.csv`：200 筆假訂閱者名單，實況主是 `birsbear`（出現兩次，和實際匯出的名單一樣），涵蓋 Tier 1–3、recurring／gift／prime、Founder 與免費試用。
+- `mock-prizes.txt`：假獎品清單。
+
+重新產生（固定亂數種子，結果相同）：
+
+```sh
+uv run python scripts/mock_data.py
+```
+
 ### 更新 README 截圖
 
 ```sh
@@ -70,6 +83,8 @@ src/twitch_raffle/
   i18n.py        介面文字（繁中／英／日），新增文字時三種語言都要填
   ui/main_window.ui   介面檔，可用 Qt Designer（pyside6-designer）編輯
 tests/           pytest 測試，使用假資料
+examples/        試玩用的假名單與假獎品清單
+scripts/         產生假資料與 README 截圖的腳本
 ```
 
 > 真實的訂閱者名單含有觀眾帳號，請勿提交到 repo（`.gitignore` 已排除 `subscriber-list*.csv`）。
