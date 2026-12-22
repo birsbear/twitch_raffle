@@ -35,7 +35,7 @@ def messages(monkeypatch):
 def window(qapp, messages, monkeypatch, sample_csv):
     w = app_module.MainWindow()
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: (str(sample_csv), ""))
-    w.ui.load_sub.click()
+    w.ui.btn_load_subs.click()
     return w
 
 
@@ -45,78 +45,101 @@ def listed_names(w):
 
 
 def test_load_guesses_and_excludes_streamer(window):
-    assert window.ui.streamer_name.text() == "the_streamer"
+    assert window.ui.edit_broadcaster.text() == "the_streamer"
     names = listed_names(window)
     assert "the_streamer" not in names
     assert len(names) == 7
 
 
 def test_editing_streamer_name_changes_exclusion(window):
-    window.ui.streamer_name.setText("alice")
-    window.ui.streamer_name.editingFinished.emit()
+    window.ui.edit_broadcaster.setText("alice")
+    window.ui.edit_broadcaster.editingFinished.emit()
     names = listed_names(window)
     assert "alice" not in names and names.count("the_streamer") == 2
 
 
 def test_free_trial_checkbox(window):
     assert "grace" in listed_names(window)
-    window.ui.check_free_trial.setChecked(True)
+    window.ui.chk_free_trial.setChecked(True)
     assert "grace" not in listed_names(window)
 
 
 def test_gift_exclusion_checkbox(window):
-    window.ui.gift_month.setText("3")
-    window.ui.check_gift.setChecked(True)
+    window.ui.spin_gift_months.setValue(3)
+    window.ui.chk_gift.setChecked(True)
     names = listed_names(window)
     assert "carol" not in names  # gift, 2 months
     assert "dave" in names  # gift, but tenure 80
 
 
 def test_streak_mode_shows_streak_months(window):
-    window.ui.streak.setChecked(True)
+    window.ui.radio_streak.setChecked(True)
     model = window._sub_model
     row = listed_names(window).index("bob")
     assert model.item(row, 1).text() == "60 months"
 
 
 def test_draw_all_of_prize(window, messages):
-    window.ui.new_award.setText("公仔")
-    window.ui.new_award_n.setText("3")
-    window.ui.add_award.click()
+    window.ui.edit_prize_name.setText("公仔")
+    window.ui.spin_prize_count.setValue(3)
+    window.ui.btn_prize_add.click()
     window._select_prize(0)
-    window.ui.awarder_out_all.click()
+    window.ui.btn_draw_all.click()
 
-    assert window.ui.awarder_list.rowCount() == 3
-    winners = [window.ui.awarder_list.item(r, 1).text() for r in range(3)]
+    assert window.ui.table_winners.rowCount() == 3
+    winners = [window.ui.table_winners.item(r, 1).text() for r in range(3)]
     assert len(set(winners)) == 3
     assert "the_streamer" not in winners
     assert window._prizes == []
     assert len(listed_names(window)) == 4  # 中獎者不再出現在名單
     assert messages == []
 
-    window.ui.clear_awarder.click()
-    assert window.ui.awarder_list.rowCount() == 0
+    window.ui.btn_winners_clear.click()
+    assert window.ui.table_winners.rowCount() == 0
     assert len(listed_names(window)) == 7
 
 
-def test_draw_without_prize_shows_message(window, messages):
-    window.ui.awarder_out.click()
-    assert messages and "獎項" in messages[0][1]
+def test_draw_buttons_need_list_and_prize(qapp, messages):
+    w = app_module.MainWindow()
+    assert not w.ui.btn_draw.isEnabled()
+    w.ui.edit_prize_name.setText("公仔")
+    w.ui.btn_prize_add.click()
+    assert not w.ui.btn_draw.isEnabled()  # 還沒匯入名單
+
+
+def test_draw_buttons_disabled_without_prize(window):
+    assert not window.ui.btn_draw.isEnabled()
+    assert not window.ui.btn_draw_all.isEnabled()
+    window.ui.edit_prize_name.setText("公仔")
+    window.ui.btn_prize_add.click()  # 新增後自動選取
+    assert window.ui.btn_draw.isEnabled()
+
+
+def test_count_and_last_winner_labels(window):
+    assert window.ui.label_sub_count.text() == "可抽獎 7 人／名單 9 筆"
+    window.ui.edit_prize_name.setText("公仔")
+    window.ui.btn_prize_add.click()
+    window.ui.btn_draw.click()
+    winner = window.ui.table_winners.item(0, 1).text()
+    assert winner in window.ui.label_last_winner.text()
+    assert window.ui.label_sub_count.text() == "可抽獎 6 人／名單 9 筆"
+    assert window._prizes == []
+    assert not window.ui.btn_draw.isEnabled()  # 獎品抽完
 
 
 def test_draw_stops_when_pool_empty(window, messages):
-    window.ui.new_award.setText("大獎")
-    window.ui.new_award_n.setText("20")
-    window.ui.add_award.click()
+    window.ui.edit_prize_name.setText("大獎")
+    window.ui.spin_prize_count.setValue(20)
+    window.ui.btn_prize_add.click()
     window._select_prize(0)
-    window.ui.awarder_out_all.click()
-    assert window.ui.awarder_list.rowCount() == 7
+    window.ui.btn_draw_all.click()
+    assert window.ui.table_winners.rowCount() == 7
     assert window._prizes[0].count == 13
     assert len(messages) == 1
 
 
 def test_month_range_editing_keeps_ranges_contiguous(window):
-    table = window.ui.time_group
+    table = window.ui.table_ranges
     table.item(0, app_module.COL_RATE).setText("2.5")
     table.item(1, app_module.COL_START).setText("5")  # 第 2 區段改成從 5 開始
     ranges = window._month_ranges()
@@ -125,28 +148,28 @@ def test_month_range_editing_keeps_ranges_contiguous(window):
 
 
 def test_add_and_delete_month_range(window):
-    table = window.ui.time_group
+    table = window.ui.table_ranges
     assert table.rowCount() == 8
-    window.ui.add_time.click()
+    window.ui.btn_range_add.click()
     ranges = window._month_ranges()
     assert [(r.start, r.end) for r in ranges[-2:]] == [(49, 51), (52, 200)]
-    window.ui.del_time.click()
-    window.ui.del_time.click()
+    window.ui.btn_range_del.click()
+    window.ui.btn_range_del.click()
     ranges = window._month_ranges()
     assert len(ranges) == 7 and (ranges[-1].start, ranges[-1].end) == (37, 200)
 
 
 def test_save_winners(window, monkeypatch, tmp_path):
-    window.ui.new_award.setText("公仔")
-    window.ui.new_award_n.setText("1")
-    window.ui.add_award.click()
+    window.ui.edit_prize_name.setText("公仔")
+    window.ui.spin_prize_count.setValue(1)
+    window.ui.btn_prize_add.click()
     window._select_prize(0)
-    window.ui.awarder_out.click()
+    window.ui.btn_draw.click()
     target = tmp_path / "winners"
     monkeypatch.setattr(
         QFileDialog, "getSaveFileName", lambda *a, **k: (str(target), "CSV File (*.csv)")
     )
-    window.ui.save_awarder.click()
+    window.ui.btn_winners_save.click()
     saved = (tmp_path / "winners.csv").read_text(encoding="utf-8-sig").splitlines()
     assert saved[0] == "獎項,中獎者,層級,訂閱月份"
     assert saved[1].startswith("公仔,")
