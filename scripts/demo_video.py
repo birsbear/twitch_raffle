@@ -1,10 +1,12 @@
 """用 examples/ 的假資料錄製 README 示範影片。
 
 uv run --no-sync --with imageio-ffmpeg python scripts/demo_video.py
+uv run --no-sync --with imageio-ffmpeg python scripts/demo_video.py --language ja
 """
 
 from __future__ import annotations
 
+import argparse
 import subprocess
 import tempfile
 import traceback
@@ -58,15 +60,27 @@ def capture(
     return frame
 
 
-def storyboard(ui) -> Iterator[QPixmap]:
+def storyboard(ui, start_language: str) -> Iterator[QPixmap]:
     """每次計時器觸發只前進一格，讓較慢的電腦也能錄出相同的節奏。"""
     cursor = QPointF(230, 30)
+    japanese = start_language == i18n.JA
+    draw_buttons = (ui.btn_draw, ui.btn_draw_all, ui.btn_donate, ui.btn_redraw)
 
     def click(target, action=None, pause=1.2) -> Iterator[QPixmap]:
         nonlocal cursor
         rect = target_rect(ui, target)
         x = rect.left() + 10 if target is ui.chk_gift else rect.right() - 12
         end = QPointF(x, rect.bottom() - 7)
+        # 日文版讓游標避開下方的「累計月数」、「終了月」及當選訊息。
+        if japanese:
+            if target is ui.btn_load_subs:
+                end.setX(rect.center().x() + 12)
+            elif target is ui.spin_rate_3:
+                end.setX(rect.right() - 26)  # 增加倍率的向上箭頭
+            elif target is ui.spin_gift_months:
+                end.setY(rect.top() + 6)
+            elif target in draw_buttons:
+                end.setY(rect.center().y())
         for step in range(1, 6):
             t = step / 5
             yield capture(ui, cursor + (end - cursor) * (t * t * (3 - 2 * t)))
@@ -100,9 +114,8 @@ def storyboard(ui) -> Iterator[QPixmap]:
     rate = ui.table_ranges.item(3, COL_RATE)
     yield from click(rate, lambda: rate.setText("1.5"))
 
-    with patch.object(
-        QFileDialog, "getOpenFileName", return_value=(str(EXAMPLES / "mock-prizes.txt"), "")
-    ):
+    prize_path = EXAMPLES / ("mock-prizes-ja.txt" if japanese else "mock-prizes.txt")
+    with patch.object(QFileDialog, "getOpenFileName", return_value=(str(prize_path), "")):
         yield from click(ui.btn_prize_load, pause=1.6)
     prizes = ui.table_prizes
     yield from click(prizes.item(3, 0), lambda: prizes.selectRow(3))
@@ -126,6 +139,9 @@ def storyboard(ui) -> Iterator[QPixmap]:
 
     theme, language = ui.combo_theme, ui.combo_language
     yield from click(theme, lambda: theme.setCurrentIndex(theme.findData("dark")), pause=1.8)
+    if japanese:
+        return
+
     yield from click(
         language, lambda: language.setCurrentIndex(language.findData(i18n.EN)), pause=1.8
     )
@@ -134,18 +150,22 @@ def storyboard(ui) -> Iterator[QPixmap]:
     )
 
 
-def record(tmp: Path) -> int:
+def record(tmp: Path, language: str) -> int:
     app = QApplication([])
     store = QSettings(str(tmp / "settings.ini"), QSettings.Format.IniFormat)
-    store.setValue("language", i18n.ZH_TW)
+    store.setValue("language", language)
     store.setValue("theme", "light")
     window = MainWindow(store)
     ui = window.ui
     ui.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
     ui.resize(1280, 800)
     ui.splitter_left.setSizes([430, 330])
+    if language == i18n.JA:
+        # 同時顯示完整的 8 個月數區段與 5 位當選者。
+        ui.table_ranges.verticalHeader().setDefaultSectionSize(24)
+        ui.splitter_right.setSizes([420, 320])
     ui.show()
-    frames = storyboard(ui)
+    frames = storyboard(ui, language)
     count = 0
 
     def tick() -> None:
@@ -172,26 +192,36 @@ def record(tmp: Path) -> int:
     return count
 
 
-def encode(tmp: Path) -> None:
+def encode(tmp: Path, stem: str) -> None:
     # 兩個格式都從原始畫面編碼。GIF 共用一組色盤，避免靜止的文字閃爍。
     ffmpeg = [get_ffmpeg_exe(), "-v", "error", "-framerate", str(FPS), "-i", "%04d.png"]
     scale = "scale=960:-1:flags=lanczos"
     mp4 = ["-c:v", "libx264", "-crf", "14", "-pix_fmt", "yuv420p", "-movflags", "+faststart"]
     palette = ["-vf", f"{scale},palettegen", "-frames:v", "1", "palette.png"]
     gif = ["-i", "palette.png", "-lavfi", f"{scale}[s];[s][1:v]paletteuse=dither=none"]
-    subprocess.run([*ffmpeg, *mp4, "demo.mp4", *palette], cwd=tmp, check=True, timeout=120)
-    subprocess.run([*ffmpeg, *gif, "-loop", "0", "demo.gif"], cwd=tmp, check=True, timeout=120)
-    for name in ("demo.mp4", "demo.gif"):
+    video_name, gif_name = f"{stem}.mp4", f"{stem}.gif"
+    subprocess.run([*ffmpeg, *mp4, video_name, *palette], cwd=tmp, check=True, timeout=120)
+    subprocess.run([*ffmpeg, *gif, "-loop", "0", gif_name], cwd=tmp, check=True, timeout=120)
+    for name in (video_name, gif_name):
         (tmp / name).replace(DOCS / name)
         print(f"saved docs/{name} ({(DOCS / name).stat().st_size:,} bytes)")
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="用 examples/ 的假資料錄製 README 示範影片。")
+    parser.add_argument(
+        "--language",
+        choices=(i18n.ZH_TW, i18n.JA),
+        default=i18n.ZH_TW,
+        help="錄製語言（預設：%(default)s）",
+    )
+    args = parser.parse_args()
+
     with tempfile.TemporaryDirectory(dir=ROOT) as folder:
         tmp = Path(folder)
-        count = record(tmp)
+        count = record(tmp, args.language)
         print(f"recorded {count} frames ({count / FPS:.1f} s)")
-        encode(tmp)
+        encode(tmp, "demo-ja" if args.language == i18n.JA else "demo")
 
 
 if __name__ == "__main__":

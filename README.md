@@ -12,6 +12,8 @@ Twitch 訂閱抽獎器：匯入訂閱者名單後，可以依訂閱層級和訂�
 
 用 `examples/` 的假資料示範如何設定倍率、抽獎、捐出與重抽。[觀看高畫質 MP4](docs/demo.mp4)
 
+日本語版：[demo-ja.mp4](docs/demo-ja.mp4) / [GIF](docs/demo-ja.gif)
+
 ![從匯入名單到抽獎、搜尋訂閱者與切換介面語言](docs/demo.gif)
 
 ## 使用方式
@@ -55,9 +57,10 @@ uv run ruff format .    # 自動排版
 `examples/` 有可以直接匯入的假資料：
 
 - `mock-subscribers.csv`：200 筆假訂閱者名單，實況主是 `birsbear`（出現兩次，和實際匯出的名單一樣），涵蓋 Tier 1–3、recurring／gift／prime、Founder 與免費試用。
-- `mock-prizes.txt`：假獎品清單。
+- `mock-prizes.txt`：繁體中文假獎品清單。
+- `mock-prizes-ja.txt`：日文假獎品清單，數量和繁體中文版相同。
 
-重新產生（固定亂數種子，結果相同）：
+重新產生 `mock-subscribers.csv` 和 `mock-prizes.txt`（固定亂數種子，結果相同）：
 
 ```sh
 uv run python scripts/mock_data.py
@@ -75,6 +78,12 @@ uv run python scripts/demo_screenshot.py
 
 ```sh
 uv run --no-sync --with imageio-ffmpeg python scripts/demo_video.py
+```
+
+加上 `--language ja` 會用日文介面與日文獎品清單錄製 `docs/demo-ja.mp4` 和 `docs/demo-ja.gif`。
+
+```sh
+uv run --no-sync --with imageio-ffmpeg python scripts/demo_video.py --language ja
 ```
 
 ### 打包成 exe
