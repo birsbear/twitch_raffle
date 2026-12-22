@@ -2,7 +2,11 @@
 
 Twitch 訂閱抽獎器：匯入訂閱者名單後，可以依訂閱層級和訂閱月數設定抽獎倍率。
 
-![主畫面](docs/twitch_raffle.png)
+| 淺色 | 深色 |
+|---|---|
+| ![淺色主畫面](docs/screenshot-light.png) | ![深色主畫面](docs/screenshot-dark.png) |
+
+（截圖使用隨機產生的假資料）
 
 ## 使用方式
 
@@ -17,6 +21,8 @@ Twitch 訂閱抽獎器：匯入訂閱者名單後，可以依訂閱層級和訂�
 5. 選擇獎品後按「分子滾出來」抽一位，或「分子全滾出來」抽完該獎品。中獎者不會再被抽到。
 6. 「儲存名單」可把中獎名單存成 CSV 或 TXT。
 
+右上角可以切換主題：跟隨系統、淺色、深色。選擇會記在本機，下次開啟沿用。
+
 每位訂閱者的中獎權重 = 層級倍率 × 月數區段倍率，使用作業系統的密碼學亂數來源（`random.SystemRandom`）抽出。
 
 ## 開發
@@ -30,6 +36,14 @@ uv run pytest           # 執行測試
 uv run ruff check .     # 程式碼檢查
 uv run ruff format .    # 自動排版
 ```
+
+### 更新 README 截圖
+
+```sh
+uv run python scripts/demo_screenshot.py
+```
+
+用隨機產生的假名單截圖，存到 `docs/screenshot-light.png` 與 `docs/screenshot-dark.png`。
 
 ### 打包成 exe
 

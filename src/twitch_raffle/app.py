@@ -6,8 +6,8 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from PySide6.QtCore import QFile, Qt
-from PySide6.QtGui import QIcon, QStandardItem, QStandardItemModel
+from PySide6.QtCore import QFile, QSettings, Qt
+from PySide6.QtGui import QGuiApplication, QIcon, QStandardItem, QStandardItemModel
 from PySide6.QtUiTools import QUiLoader
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -34,6 +34,7 @@ MAX_MONTH = 200  # 最後一個月數區段的上限
 COL_ENABLED, COL_START, COL_END, COL_RATE = range(4)
 
 TWITCH_PURPLE = "#9146FF"
+TWITCH_PURPLE_TEXT = "#A970FF"  # 文字用，在淺色與深色背景上都清楚
 CELL_PADDING = 24
 BANNER_HINT = "選好獎品後按「分子滾出來」"
 STYLE_SHEET = f"""
@@ -48,17 +49,46 @@ QPushButton#btn_draw, QPushButton#btn_draw_all {{
 QPushButton#btn_draw:hover, QPushButton#btn_draw_all:hover {{ background-color: #772CE8; }}
 QPushButton#btn_draw:pressed, QPushButton#btn_draw_all:pressed {{ background-color: #5C16C5; }}
 QPushButton#btn_draw:disabled, QPushButton#btn_draw_all:disabled {{
-    background-color: #D9CCF5;
-    color: #F7F3FF;
+    background-color: rgba(145, 70, 255, 70);
+    color: rgba(255, 255, 255, 150);
 }}
 QLabel#label_last_winner {{ color: palette(placeholder-text); padding: 4px; }}
 QLabel#label_last_winner[winner="true"] {{
-    color: {TWITCH_PURPLE};
+    color: {TWITCH_PURPLE_TEXT};
     font-size: 18pt;
     font-weight: bold;
 }}
 QLabel#label_sub_count {{ color: palette(placeholder-text); }}
 """
+
+
+SETTINGS_ORG, SETTINGS_APP = "twitch_raffle", "TwitchRaffle"
+THEMES = {  # 設定值 -> (顯示名稱, Qt 色彩配置；None 代表跟隨系統)
+    "system": ("跟隨系統", None),
+    "light": ("淺色", Qt.ColorScheme.Light),
+    "dark": ("深色", Qt.ColorScheme.Dark),
+}
+
+
+def apply_theme(key: str) -> None:
+    hints = QGuiApplication.styleHints()
+    scheme = THEMES.get(key, THEMES["system"])[1]
+    if scheme is None:
+        hints.unsetColorScheme()
+    else:
+        hints.setColorScheme(scheme)
+    refresh_style()
+
+
+def refresh_style() -> None:
+    """重新套用目前的樣式，讓已建立的元件改用新配色的 palette。
+
+    Qt 只在元件建立時計算 palette，切換深淺色後不重新套用的話，
+    表格底色和部分文字會停留在舊配色（例如深色背景上出現黑字）。
+    """
+    app = QApplication.instance()
+    if isinstance(app, QApplication):
+        app.setStyle(app.style().name())
 
 
 def load_ui(path: Path) -> QWidget:
@@ -130,7 +160,9 @@ def _setup_table(
 
 
 class MainWindow:
-    def __init__(self) -> None:
+    def __init__(self, settings_store: QSettings | None = None) -> None:
+        # 只存在本機（Windows 為登錄檔），目前只記主題
+        self._store = settings_store or QSettings(SETTINGS_ORG, SETTINGS_APP)
         self.ui = load_ui(UI_FILE)
         self.ui.setStyleSheet(STYLE_SHEET)
         if ICON_FILE.exists():
@@ -147,6 +179,7 @@ class MainWindow:
         self._tier_rates = {1: ui.spin_rate_1, 2: ui.spin_rate_2, 3: ui.spin_rate_3}
 
         self._setup_widgets()
+        self._setup_theme()
         self._connect_signals()
         self._set_month_ranges(DEFAULT_MONTH_RANGES)
         self._update_actions()
@@ -181,6 +214,22 @@ class MainWindow:
         )
         ui.table_ranges.verticalHeader().setVisible(False)
         ui.table_ranges.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+
+    def _setup_theme(self) -> None:
+        combo = self.ui.combo_theme
+        for key, (label, _) in THEMES.items():
+            combo.addItem(label, key)
+        saved = str(self._store.value("theme", "system"))
+        combo.setCurrentIndex(max(combo.findData(saved), 0))
+        apply_theme(combo.currentData())
+        combo.currentIndexChanged.connect(_no_args(self._on_theme_changed))
+        # 「跟隨系統」時，Windows 切換深淺色也要跟著更新
+        QGuiApplication.styleHints().colorSchemeChanged.connect(_no_args(refresh_style))
+
+    def _on_theme_changed(self) -> None:
+        key = self.ui.combo_theme.currentData()
+        self._store.setValue("theme", key)
+        apply_theme(key)
 
     def _connect_signals(self) -> None:
         ui = self.ui

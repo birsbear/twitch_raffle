@@ -8,6 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 pytest.importorskip("PySide6.QtWidgets")
 
+from PySide6.QtCore import QSettings  # noqa: E402
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox  # noqa: E402
 
 from twitch_raffle import app as app_module  # noqa: E402
@@ -16,6 +17,18 @@ from twitch_raffle import app as app_module  # noqa: E402
 @pytest.fixture(scope="module")
 def qapp():
     return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture
+def store(tmp_path):
+    """測試用的設定檔，避免寫到真正的登錄檔。"""
+    return QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+
+
+@pytest.fixture(autouse=True)
+def reset_theme(qapp):
+    yield
+    qapp.styleHints().unsetColorScheme()
 
 
 @pytest.fixture
@@ -32,8 +45,8 @@ def messages(monkeypatch):
 
 
 @pytest.fixture
-def window(qapp, messages, monkeypatch, sample_csv):
-    w = app_module.MainWindow()
+def window(qapp, messages, monkeypatch, sample_csv, store):
+    w = app_module.MainWindow(store)
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: (str(sample_csv), ""))
     w.ui.btn_load_subs.click()
     return w
@@ -99,8 +112,8 @@ def test_draw_all_of_prize(window, messages):
     assert len(listed_names(window)) == 7
 
 
-def test_draw_buttons_need_list_and_prize(qapp, messages):
-    w = app_module.MainWindow()
+def test_draw_buttons_need_list_and_prize(qapp, messages, store):
+    w = app_module.MainWindow(store)
     assert not w.ui.btn_draw.isEnabled()
     w.ui.edit_prize_name.setText("公仔")
     w.ui.btn_prize_add.click()
@@ -173,3 +186,29 @@ def test_save_winners(window, monkeypatch, tmp_path):
     saved = (tmp_path / "winners.csv").read_text(encoding="utf-8-sig").splitlines()
     assert saved[0] == "獎項,中獎者,層級,訂閱月份"
     assert saved[1].startswith("公仔,")
+
+
+def test_theme_defaults_to_system(window):
+    assert window.ui.combo_theme.currentData() == "system"
+    assert [window.ui.combo_theme.itemText(i) for i in range(3)] == ["跟隨系統", "淺色", "深色"]
+
+
+def test_theme_switch_applies_and_is_remembered(window, monkeypatch, store):
+    # offscreen 平台不支援切換配色，這裡只驗證有套用正確的主題並記住
+    applied = []
+    monkeypatch.setattr(app_module, "apply_theme", applied.append)
+    combo = window.ui.combo_theme
+    combo.setCurrentIndex(combo.findData("dark"))
+    combo.setCurrentIndex(combo.findData("light"))
+    assert applied == ["dark", "light"]
+    assert store.value("theme") == "light"
+
+    reopened = app_module.MainWindow(store)
+    assert reopened.ui.combo_theme.currentData() == "light"
+    assert applied[-1] == "light"
+
+
+def test_unknown_saved_theme_falls_back_to_system(qapp, store):
+    store.setValue("theme", "rainbow")
+    w = app_module.MainWindow(store)
+    assert w.ui.combo_theme.currentData() == "system"
