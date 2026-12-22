@@ -137,3 +137,47 @@ def test_draw_probability_follows_weights():
     counts = Counter(draw(entries, rng).subscriber.username for _ in range(n))
     # 期望 high 佔 3/4；容許 ±1.5%（約 7 個標準差）
     assert counts["high"] / n == pytest.approx(0.75, abs=0.015)
+
+
+def assert_draw_shares(entries, expected_shares, n=60_000, seed=2024):
+    """實際抽 n 次，每個人的中獎比例要接近預期（容許約 5 個標準差的誤差）。"""
+    rng = random.Random(seed)
+    counts = Counter(draw(entries, rng).subscriber.username for _ in range(n))
+    for name, share in expected_shares.items():
+        tolerance = 5 * (share * (1 - share) / n) ** 0.5
+        assert counts[name] / n == pytest.approx(share, abs=tolerance), name
+
+
+def test_month_range_rates_change_probability():
+    settings = RaffleSettings(
+        month_ranges=[MonthRange(1, 12, rate=1.0), MonthRange(13, 200, rate=4.0)]
+    )
+    entries = eligible_entries([sub("new", tenure=3), sub("old", tenure=50)], settings)
+    assert_draw_shares(entries, {"new": 0.2, "old": 0.8})
+
+
+def test_tier_and_month_rates_multiply():
+    # 權重：a = 1×1 = 1、b = 2×1 = 2、c = 1×3 = 3、d = 2×3 = 6，總和 12
+    settings = RaffleSettings(
+        tier_rates={1: 1.0, 2: 2.0, 3: 1.0},
+        month_ranges=[MonthRange(1, 12, rate=1.0), MonthRange(13, 200, rate=3.0)],
+    )
+    subs = [
+        sub("a", tier=1, tenure=5),
+        sub("b", tier=2, tenure=5),
+        sub("c", tier=1, tenure=20),
+        sub("d", tier=2, tenure=20),
+    ]
+    entries = eligible_entries(subs, settings)
+    assert {e.subscriber.username: e.weight for e in entries} == {"a": 1, "b": 2, "c": 3, "d": 6}
+    assert_draw_shares(entries, {"a": 1 / 12, "b": 2 / 12, "c": 3 / 12, "d": 6 / 12})
+
+
+def test_streak_mode_uses_streak_range_rate():
+    # 總月數 50 但連續只有 2 個月：連續模式下要套用 1–12 區段的倍率
+    settings = RaffleSettings(
+        month_field=MonthField.STREAK,
+        month_ranges=[MonthRange(1, 12, rate=1.0), MonthRange(13, 200, rate=5.0)],
+    )
+    entries = eligible_entries([sub("x", tenure=50, streak=2), sub("y", tenure=20)], settings)
+    assert {e.subscriber.username: e.weight for e in entries} == {"x": 1.0, "y": 5.0}

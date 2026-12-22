@@ -473,3 +473,47 @@ def test_search_explains_drawn(window, messages):
     (winner,) = winner_names(window)
     search(window, winner)
     assert "已經中獎" in messages[-1][1]
+
+
+def test_ui_rate_inputs_reach_the_raffle(window):
+    """介面上的倍率設定要確實傳到抽獎規則（每個層級的倍率框對到正確的層級）。"""
+    ui = window.ui
+    ui.spin_rate_1.setValue(1.5)
+    ui.spin_rate_2.setValue(2.5)
+    ui.spin_rate_3.setValue(4.0)
+    ui.chk_tier_2.setChecked(False)
+    table = ui.table_ranges
+    table.item(0, app_module.COL_RATE).setText("2")  # 1–3 個月 ×2
+    table.item(7, app_module.COL_RATE).setText("10")  # 49–200 個月 ×10
+    table.item(1, app_module.COL_ENABLED).setCheckState(app_module.Qt.CheckState.Unchecked)
+
+    settings = window.settings()
+    assert settings.tier_rates == {1: 1.5, 2: 2.5, 3: 4.0}
+    assert settings.tier_enabled == {1: True, 2: False, 3: True}
+    assert settings.month_ranges[0].rate == 2.0
+    assert settings.month_ranges[7].rate == 10.0
+    assert not settings.month_ranges[1].enabled
+
+    entries = app_module.eligible_entries(window._pool(), settings)
+    weights = {e.subscriber.username: e.weight for e in entries}
+    # 範例名單（已排除實況主）：
+    assert weights["alice"] == 1.5 * 10  # Tier 1、121 個月
+    assert weights["carol"] == 1.5 * 2  # Tier 1、2 個月
+    assert "frank" not in weights  # Tier 3、4 個月，但 4–6 個月區段被取消
+    assert "grace" not in weights  # Tier 2 未勾選
+
+
+def test_ui_rates_change_who_wins(window):
+    """實際透過介面設定倍率後抽很多次，中獎比例要符合倍率。"""
+    import random
+    from collections import Counter
+
+    ui = window.ui
+    ui.spin_rate_1.setValue(0.0)  # Tier 1 不會中
+    ui.spin_rate_3.setValue(3.0)  # frank（Tier 3）權重 3，grace（Tier 2）權重 1
+    entries = app_module.eligible_entries(window._pool(), window.settings())
+    rng = random.Random(7)
+    n = 40_000
+    counts = Counter(app_module.draw(entries, rng).subscriber.username for _ in range(n))
+    assert set(counts) == {"frank", "grace"}
+    assert counts["frank"] / n == pytest.approx(0.75, abs=0.012)
