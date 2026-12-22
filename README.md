@@ -8,6 +8,12 @@ Twitch 訂閱抽獎器：匯入訂閱者名單後，可以依訂閱層級和訂�
 
 （截圖使用隨機產生的假資料）
 
+## 操作示範
+
+用 `examples/` 的假資料示範如何設定倍率、抽獎、捐出與重抽。[觀看高畫質 MP4](docs/demo.mp4)
+
+![從匯入名單到抽獎、搜尋訂閱者與切換介面語言](docs/demo.gif)
+
 ## 使用方式
 
 1. 到 Twitch 創作者後台：**分析 → 收益 → 訂閱**，下載訂閱者名單 CSV。
@@ -65,6 +71,12 @@ uv run python scripts/demo_screenshot.py
 
 用隨機產生的假名單截圖，存到 `docs/screenshot-light.png` 與 `docs/screenshot-dark.png`。
 
+以下指令會用 `examples/` 的假資料重新錄製 `docs/demo.mp4` 與 `docs/demo.gif`。
+
+```sh
+uv run --no-sync --with imageio-ffmpeg python scripts/demo_video.py
+```
+
 ### 打包成 exe
 
 ```sh
@@ -95,7 +107,7 @@ src/twitch_raffle/
   ui/main_window.ui   介面檔，可用 Qt Designer（pyside6-designer）編輯
 tests/           pytest 測試，使用假資料
 examples/        試玩用的假名單與假獎品清單
-scripts/         產生假資料與 README 截圖的腳本
+scripts/         產生假資料、README 截圖與示範影片的腳本
 ```
 
 > 真實的訂閱者名單含有觀眾帳號，請勿提交到 repo（`.gitignore` 已排除 `subscriber-list*.csv`）。
