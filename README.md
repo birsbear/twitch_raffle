@@ -1,5 +1,55 @@
 # twitch_raffle
-Twitch 訂閱抽獎器
 
-將訂閱名單匯入後可以設定各個層級和月分的抽獎倍率
-![''](https://github.com/birsbear/twitch_raffle/blob/master/twitch_raffle.png)
+Twitch 訂閱抽獎器：匯入訂閱者名單後，可以依訂閱層級和訂閱月數設定抽獎倍率。
+
+![主畫面](docs/twitch_raffle.png)
+
+## 使用方式
+
+1. 到 Twitch 創作者後台：**分析 → 收益 → 訂閱**，下載訂閱者名單 CSV。
+2. 開啟抽獎器，按「匯入名單」選擇該 CSV。
+   - 程式會以訂閱日期最早的帳號推測實況主本人，顯示在「排除實況主」欄位並排除；判斷錯誤可以直接修改。
+3. 設定抽獎條件：
+   - **訂閱階級**：勾選參加的層級，並設定各層級倍率。可勾選「排除免費試用訂閱」。
+   - **訂閱時間**：選擇看「總訂閱時間」或「連續訂閱時間」，並設定各月數區段的倍率。
+   - **排除被送訂閱**：送禮訂閱且月數未滿（不含）設定值的人不參加抽獎。
+4. 新增獎品，或用「匯入獎品」讀取文字檔（每行 `獎品名稱,數量`）。
+5. 選擇獎品後按「分子滾出來」抽一位，或「分子全滾出來」抽完該獎品。中獎者不會再被抽到。
+6. 「儲存名單」可把中獎名單存成 CSV 或 TXT。
+
+每位訂閱者的中獎權重 = 層級倍率 × 月數區段倍率，使用作業系統的密碼學亂數來源（`random.SystemRandom`）抽出。
+
+## 開發
+
+需要 [uv](https://docs.astral.sh/uv/)。
+
+```sh
+uv sync                 # 建立虛擬環境並安裝依賴
+uv run twitch-raffle    # 執行程式
+uv run pytest           # 執行測試
+uv run ruff check .     # 程式碼檢查
+uv run ruff format .    # 自動排版
+```
+
+### 打包成 exe
+
+```sh
+uv run pyinstaller twitch_raffle.spec --noconfirm
+```
+
+產出 `dist/TwitchRaffle.exe`，不需要安裝 Python 即可執行。
+
+### 專案結構
+
+```
+src/twitch_raffle/
+  models.py      資料結構（Subscriber、MonthRange、Prize、Winner）
+  loader.py      讀取 Twitch 訂閱者名單 CSV、推測實況主
+  raffle.py      抽獎規則：篩選資格、計算權重、加權抽獎
+  prizes.py      獎品清單匯入、中獎名單匯出
+  app.py         PySide6 主視窗（只處理 UI）
+  ui/main_window.ui   介面檔，可用 Qt Designer（pyside6-designer）編輯
+tests/           pytest 測試，使用假資料
+```
+
+> 真實的訂閱者名單含有觀眾帳號，請勿提交到 repo（`.gitignore` 已排除 `subscriber-list*.csv`）。
