@@ -29,3 +29,9 @@ def test_mock_prizes_load():
     prizes = load_prizes(EXAMPLES / "mock-prizes.txt")
     assert len(prizes) == 6
     assert all(p.count > 0 for p in prizes)
+
+
+def test_japanese_mock_prizes_match_original_counts():
+    original = load_prizes(EXAMPLES / "mock-prizes.txt")
+    japanese = load_prizes(EXAMPLES / "mock-prizes-ja.txt")
+    assert [p.count for p in japanese] == [p.count for p in original]
