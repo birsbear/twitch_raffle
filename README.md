@@ -28,6 +28,8 @@ Twitch 訂閱抽獎器：匯入訂閱者名單後，可以依訂閱層級和訂�
 
 右上角可以切換**語言**（繁體中文／English／日本語）和**主題**（跟隨系統／淺色／深色）。選擇會記在本機，下次開啟沿用；第一次開啟時語言依系統語系決定。
 
+每次開啟程式會到 [GitHub Releases](https://github.com/birsbear/twitch_raffle/releases) 查詢有沒有新版本，有的話跳出提醒，可以選擇**前往下載**、**略過這個版本**（之後只會提醒更新的版本）或**稍後提醒**。這個檢查只讀取最新版本號，不會傳送任何使用者或名單資料；沒有網路時會直接略過。
+
 每位訂閱者的中獎權重 = 層級倍率 × 月數區段倍率，使用作業系統的密碼學亂數來源（`random.SystemRandom`）抽出。
 
 ## 開發
@@ -71,6 +73,14 @@ uv run pyinstaller twitch_raffle.spec --noconfirm
 
 產出 `dist/TwitchRaffle.exe`，不需要安裝 Python 即可執行。
 
+### 發佈新版本
+
+檢查更新是比對 GitHub 最新 Release 的 tag 與程式內的版本號：
+
+1. 同時修改 `pyproject.toml` 的 `version` 與 `src/twitch_raffle/__init__.py` 的 `__version__`（測試會檢查兩者一致）。
+2. 打包 exe。
+3. 在 GitHub 建立 Release，tag 用 `v` 加版本號（例如 `v3.1.0`），附上 `TwitchRaffle.exe`，Release 說明會顯示在提醒對話框的「顯示詳情」。草稿與 pre-release 不會觸發提醒。
+
 ### 專案結構
 
 ```
@@ -79,6 +89,7 @@ src/twitch_raffle/
   loader.py      讀取 Twitch 訂閱者名單 CSV、推測實況主
   raffle.py      抽獎規則：篩選資格、計算權重、加權抽獎
   prizes.py      獎品清單匯入、中獎名單匯出
+  updates.py     開啟時檢查 GitHub 有沒有新版本
   app.py         PySide6 主視窗（只處理 UI）
   i18n.py        介面文字（繁中／英／日），新增文字時三種語言都要填
   ui/main_window.ui   介面檔，可用 Qt Designer（pyside6-designer）編輯

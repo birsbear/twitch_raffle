@@ -6,8 +6,19 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QFile, QLibraryInfo, QLocale, QObject, QSettings, Qt, QTranslator
+from PySide6.QtCore import (
+    QEvent,
+    QFile,
+    QLibraryInfo,
+    QLocale,
+    QObject,
+    QSettings,
+    Qt,
+    QTranslator,
+    QUrl,
+)
 from PySide6.QtGui import (
+    QDesktopServices,
     QFont,
     QFontMetrics,
     QGuiApplication,
@@ -31,7 +42,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import i18n
+from . import __version__, i18n
 from .i18n import LANGUAGES, MESSAGES, months_text, tr
 from .loader import SubscriberFileError, exclude_user, guess_broadcaster, load_subscribers
 from .models import TIERS, MonthField, MonthRange, Prize, Subscriber, Winner
@@ -43,6 +54,7 @@ from .prizes import (
     save_winners,
 )
 from .raffle import DEFAULT_MONTH_RANGES, Entry, RaffleSettings, draw, eligible_entries
+from .updates import Release, UpdateChecker
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 UI_FILE = PACKAGE_DIR / "ui" / "main_window.ui"
@@ -285,6 +297,36 @@ class MainWindow:
     def show(self) -> None:
         self._restore_window_state()
         self.ui.show()
+
+    # ------------------------------------------------------------------ 檢查更新
+
+    def check_for_updates(self, checker: UpdateChecker | None = None) -> None:
+        """在背景查詢 GitHub 最新版本，有新版本時跳出提醒。"""
+        self._update_checker = checker or UpdateChecker()
+        self._update_checker.update_available.connect(self._on_update_available)
+        self._update_checker.start()
+
+    def _on_update_available(self, release: Release) -> None:
+        if self._store.value("updates/skipped") == release.tag:
+            return
+        box = QMessageBox(self.ui)
+        box.setIcon(QMessageBox.Icon.Information)
+        box.setWindowTitle(tr("update.title"))
+        box.setText(tr("update.body", latest=release.tag, current=f"v{__version__}"))
+        box.setInformativeText(tr("update.hint"))
+        if release.notes:
+            box.setDetailedText(release.notes)
+        download = box.addButton(tr("update.download"), QMessageBox.ButtonRole.AcceptRole)
+        skip = box.addButton(tr("update.skip"), QMessageBox.ButtonRole.DestructiveRole)
+        later = box.addButton(tr("update.later"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(download)
+        box.setEscapeButton(later)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is download:
+            QDesktopServices.openUrl(QUrl(release.url))
+        elif clicked is skip:
+            self._store.setValue("updates/skipped", release.tag)
 
     # ------------------------------------------------------------------ 視窗大小
 
@@ -886,6 +928,7 @@ def main() -> int:
     app = QApplication(sys.argv)
     window = MainWindow()
     window.show()
+    window.check_for_updates()
     return app.exec()
 
 

@@ -1,6 +1,8 @@
 """主視窗的冒煙測試：用 offscreen 模式實際建立視窗並操作。"""
 
+import json
 import os
+import time
 
 import pytest
 
@@ -11,7 +13,10 @@ pytest.importorskip("PySide6.QtWidgets")
 from PySide6.QtCore import QSettings  # noqa: E402
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox  # noqa: E402
 
+from twitch_raffle import __version__  # noqa: E402
 from twitch_raffle import app as app_module  # noqa: E402
+from twitch_raffle.i18n import tr  # noqa: E402
+from twitch_raffle.updates import Release, UpdateChecker  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -517,3 +522,87 @@ def test_ui_rates_change_who_wins(window):
     counts = Counter(app_module.draw(entries, rng).subscriber.username for _ in range(n))
     assert set(counts) == {"frank", "grace"}
     assert counts["frank"] / n == pytest.approx(0.75, abs=0.012)
+
+
+# ---------------------------------------------------------------- 檢查更新
+
+NEW_RELEASE = Release(
+    tag="v9.0.0",
+    url="https://github.com/birsbear/twitch_raffle/releases/tag/v9.0.0",
+    notes="更新內容",
+)
+
+
+@pytest.fixture
+def update_dialog(monkeypatch):
+    """取代對話框：記錄顯示內容，並按下指定的按鈕。"""
+    state = {"press": None, "shown": [], "opened": []}
+
+    def fake_exec(box):
+        state["shown"].append(
+            (box.windowTitle(), box.text(), box.detailedText(), [b.text() for b in box.buttons()])
+        )
+        if state["press"]:
+            next(b for b in box.buttons() if b.text() == tr(state["press"])).click()
+        return 0
+
+    monkeypatch.setattr(QMessageBox, "exec", fake_exec)
+    monkeypatch.setattr(
+        app_module.QDesktopServices, "openUrl", lambda url: state["opened"].append(url.toString())
+    )
+    return state
+
+
+def test_update_dialog_shows_versions_and_buttons(window, update_dialog):
+    window._on_update_available(NEW_RELEASE)
+    [(title, text, notes, buttons)] = update_dialog["shown"]
+    assert title == "有新版本"
+    assert "v9.0.0" in text and f"v{__version__}" in text
+    assert notes == "更新內容"
+    assert {"前往下載", "略過這個版本", "稍後提醒"} <= set(buttons)  # 另有 Qt 的「顯示詳情」
+
+
+def test_update_download_opens_release_page(window, update_dialog, store):
+    update_dialog["press"] = "update.download"
+    window._on_update_available(NEW_RELEASE)
+    assert update_dialog["opened"] == [NEW_RELEASE.url]
+    assert store.value("updates/skipped") is None
+
+
+def test_update_skip_hides_that_version_only(window, update_dialog, store):
+    update_dialog["press"] = "update.skip"
+    window._on_update_available(NEW_RELEASE)
+    assert store.value("updates/skipped") == "v9.0.0"
+    assert update_dialog["opened"] == []
+
+    window._on_update_available(NEW_RELEASE)  # 下次開啟：同一版不再提醒
+    assert len(update_dialog["shown"]) == 1
+
+    newer = Release(tag="v9.1.0", url=NEW_RELEASE.url)
+    window._on_update_available(newer)  # 更新的版本仍會提醒
+    assert len(update_dialog["shown"]) == 2
+
+
+def test_update_later_asks_again_next_time(window, update_dialog, store):
+    update_dialog["press"] = "update.later"
+    window._on_update_available(NEW_RELEASE)
+    window._on_update_available(NEW_RELEASE)
+    assert len(update_dialog["shown"]) == 2
+    assert update_dialog["opened"] == []
+    assert store.value("updates/skipped") is None
+
+
+def test_check_for_updates_shows_dialog(window, update_dialog, qapp):
+    payload = json.dumps({"tag_name": "v9.0.0", "html_url": NEW_RELEASE.url, "body": ""}).encode()
+    window.check_for_updates(UpdateChecker(fetch=lambda: payload, current="3.0.0"))
+    deadline = time.monotonic() + 5
+    while not update_dialog["shown"] and time.monotonic() < deadline:
+        qapp.processEvents()
+        time.sleep(0.01)
+    assert update_dialog["shown"][0][1].startswith("有新版本 v9.0.0")
+
+
+def test_update_dialog_is_translated(window, update_dialog):
+    window.ui.combo_language.setCurrentIndex(window.ui.combo_language.findData("ja"))
+    window._on_update_available(NEW_RELEASE)
+    assert "ダウンロード" in update_dialog["shown"][0][3]

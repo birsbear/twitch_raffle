@@ -241,6 +241,21 @@ MESSAGES: dict[str, dict[str, str]] = {
     ),
     "msg.saved": _m("成功", "Saved", "保存完了"),
     "msg.saved_body": _m("存檔成功", "Saved successfully.", "保存しました。"),
+    # ---------------------------------------------------------------- 檢查更新
+    "update.title": _m("有新版本", "Update available", "新しいバージョン"),
+    "update.body": _m(
+        "有新版本 {latest} 可以下載（目前是 {current}）。",
+        "Version {latest} is available (you have {current}).",
+        "新しいバージョン {latest} があります（現在は {current}）。",
+    ),
+    "update.hint": _m(
+        "要前往下載頁面嗎？",
+        "Open the download page?",
+        "ダウンロードページを開きますか？",
+    ),
+    "update.download": _m("前往下載", "Download", "ダウンロード"),
+    "update.skip": _m("略過這個版本", "Skip this version", "このバージョンをスキップ"),
+    "update.later": _m("稍後提醒", "Remind me later", "後で通知"),
     "msg.no_candidates": _m(
         "沒有可以抽獎的訂閱者了（或倍率都是 0）",
         "No one left to draw (or every multiplier is 0).",
