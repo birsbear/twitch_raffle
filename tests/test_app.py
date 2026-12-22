@@ -131,13 +131,13 @@ def test_draw_buttons_disabled_without_prize(window):
 
 
 def test_count_and_last_winner_labels(window):
-    assert window.ui.label_sub_count.text() == "可抽獎 7 人／名單 9 筆"
+    assert window.ui.label_sub_count.text() == "可抽獎 7 人／名單 7 筆"
     window.ui.edit_prize_name.setText("公仔")
     window.ui.btn_prize_add.click()
     window.ui.btn_draw.click()
     winner = window.ui.table_winners.item(0, 1).text()
     assert winner in window.ui.label_last_winner.text()
-    assert window.ui.label_sub_count.text() == "可抽獎 6 人／名單 9 筆"
+    assert window.ui.label_sub_count.text() == "可抽獎 6 人／名單 7 筆"
     assert window._prizes == []
     assert not window.ui.btn_draw.isEnabled()  # 獎品抽完
 
@@ -234,7 +234,7 @@ def test_language_switch_translates_everything(window, store):
     assert ui.btn_draw.text() == "Draw one"
     assert ui.spin_gift_months.suffix() == " months"
     assert ui.edit_prize_name.placeholderText() == "Prize name"
-    assert ui.label_sub_count.text() == "6 eligible / 9 rows"
+    assert ui.label_sub_count.text() == "6 eligible / 7 rows"
     assert ui.label_last_winner.text() == f"🎉 {winner} won 公仔"
     assert ui.table_winners.horizontalHeaderItem(1).text() == "Winner"
     assert window._sub_model.horizontalHeaderItem(1).text() == "Months"
@@ -285,3 +285,14 @@ def test_long_banner_shrinks_instead_of_wrapping(window):
     label.resize(800, 40)
     window._render_banner()
     assert "font-size: 18pt" in label.styleSheet()
+
+
+def test_list_total_excludes_broadcaster(window):
+    # 範例名單 9 筆，其中實況主 2 筆
+    assert window.ui.label_sub_count.text() == "可抽獎 7 人／名單 7 筆"
+    window.ui.edit_broadcaster.setText("")
+    window.ui.edit_broadcaster.editingFinished.emit()
+    assert window.ui.label_sub_count.text() == "可抽獎 9 人／名單 9 筆"
+    window.ui.edit_broadcaster.setText("alice")
+    window.ui.edit_broadcaster.editingFinished.emit()
+    assert window.ui.label_sub_count.text() == "可抽獎 8 人／名單 8 筆"

@@ -415,10 +415,13 @@ class MainWindow:
             exclude_free_trial=ui.chk_free_trial.isChecked(),
         )
 
+    def _roster(self) -> list[Subscriber]:
+        """名單（已排除實況主）。"""
+        return exclude_user(self._subscribers, self.ui.edit_broadcaster.text())
+
     def _pool(self) -> list[Subscriber]:
         """目前可參加抽獎的人：排除實況主與已中獎者。"""
-        pool = exclude_user(self._subscribers, self.ui.edit_broadcaster.text())
-        return [s for s in pool if s.username.casefold() not in self._drawn]
+        return [s for s in self._roster() if s.username.casefold() not in self._drawn]
 
     def refresh(self) -> None:
         if not self._subscribers:
@@ -427,7 +430,7 @@ class MainWindow:
         self._render_subscribers(entries)
         drawable = sum(1 for e in entries if e.weight > 0)
         self.ui.label_sub_count.setText(
-            tr("subs.count", drawable=drawable, total=len(self._subscribers))
+            tr("subs.count", drawable=drawable, total=len(self._roster()))
         )
 
     def _render_subscribers(self, entries: Sequence[Entry]) -> None:
