@@ -17,7 +17,7 @@
    </size>
   </property>
   <property name="windowTitle">
-   <string>Form</string>
+   <string>Twitch 訂閱抽獎器</string>
   </property>
   <widget class="QGroupBox" name="tier_group">
    <property name="geometry">
@@ -228,6 +228,54 @@
      <string>歸零</string>
     </property>
    </widget>
+   <widget class="QCheckBox" name="check_free_trial">
+    <property name="geometry">
+     <rect>
+      <x>20</x>
+      <y>86</y>
+      <width>160</width>
+      <height>20</height>
+     </rect>
+    </property>
+    <property name="text">
+     <string>排除免費試用訂閱</string>
+    </property>
+    <property name="checked">
+     <bool>false</bool>
+    </property>
+   </widget>
+  </widget>
+  <widget class="QLabel" name="label_streamer">
+   <property name="geometry">
+    <rect>
+     <x>20</x>
+     <y>50</y>
+     <width>60</width>
+     <height>23</height>
+    </rect>
+   </property>
+   <property name="text">
+    <string>排除實況主：</string>
+   </property>
+   <property name="alignment">
+    <set>Qt::AlignLeft|Qt::AlignVCenter</set>
+   </property>
+  </widget>
+  <widget class="QLineEdit" name="streamer_name">
+   <property name="geometry">
+    <rect>
+     <x>85</x>
+     <y>50</y>
+     <width>316</width>
+     <height>23</height>
+    </rect>
+   </property>
+   <property name="toolTip">
+    <string>此帳號不會參加抽獎。匯入名單時會以訂閱日期最早的帳號自動判斷，判斷錯誤可手動修改。</string>
+   </property>
+   <property name="placeholderText">
+    <string>匯入名單後自動判斷</string>
+   </property>
   </widget>
   <widget class="QLabel" name="label_award">
    <property name="geometry">
@@ -252,9 +300,9 @@
    <property name="geometry">
     <rect>
      <x>20</x>
-     <y>50</y>
+     <y>80</y>
      <width>381</width>
-     <height>431</height>
+     <height>401</height>
     </rect>
    </property>
   </widget>
