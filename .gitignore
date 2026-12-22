@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+*.egg-info/
+
+# 真實的訂閱者名單含觀眾個資，不要加進版本控制
+subscriber-list*.csv

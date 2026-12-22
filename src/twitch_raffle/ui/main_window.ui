@@ -1,0 +1,663 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>RaffleWindow</class>
+ <widget class="QWidget" name="RaffleWindow">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>1200</width>
+    <height>800</height>
+   </rect>
+  </property>
+  <property name="minimumSize">
+   <size>
+    <width>900</width>
+    <height>600</height>
+   </size>
+  </property>
+  <property name="windowTitle">
+   <string>Twitch 訂閱抽獎器</string>
+  </property>
+  <layout class="QVBoxLayout" name="rootLayout">
+   <property name="leftMargin">
+    <number>10</number>
+   </property>
+   <property name="topMargin">
+    <number>10</number>
+   </property>
+   <property name="rightMargin">
+    <number>10</number>
+   </property>
+   <property name="bottomMargin">
+    <number>10</number>
+   </property>
+   <item>
+    <layout class="QHBoxLayout" name="row_top">
+     <item>
+      <spacer name="spacer_top">
+       <property name="orientation">
+        <enum>Qt::Horizontal</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>0</width>
+         <height>0</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+     <item>
+      <widget class="QLabel" name="label_language">
+       <property name="text">
+        <string>語言：</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QComboBox" name="combo_language"/>
+     </item>
+     <item>
+      <spacer name="spacer_language_theme">
+       <property name="orientation">
+        <enum>Qt::Horizontal</enum>
+       </property>
+       <property name="sizeType">
+        <enum>QSizePolicy::Fixed</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>16</width>
+         <height>0</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+     <item>
+      <widget class="QLabel" name="label_theme">
+       <property name="text">
+        <string>主題：</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QComboBox" name="combo_theme"/>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QSplitter" name="splitter_main">
+     <property name="orientation">
+      <enum>Qt::Horizontal</enum>
+     </property>
+     <property name="childrenCollapsible">
+      <bool>false</bool>
+     </property>
+     <property name="handleWidth">
+      <number>8</number>
+     </property>
+     <widget class="QSplitter" name="splitter_left">
+      <property name="orientation">
+       <enum>Qt::Vertical</enum>
+      </property>
+      <property name="childrenCollapsible">
+       <bool>false</bool>
+      </property>
+      <property name="handleWidth">
+       <number>8</number>
+      </property>
+      <widget class="QGroupBox" name="group_subs">
+       <property name="title">
+        <string>訂閱名單</string>
+       </property>
+       <layout class="QVBoxLayout" name="layout_subs">
+        <item>
+         <layout class="QHBoxLayout" name="row_load">
+          <item>
+           <widget class="QPushButton" name="btn_load_subs">
+            <property name="text">
+             <string>匯入名單…</string>
+            </property>
+            <property name="toolTip">
+             <string>匯入 Twitch 創作者後台下載的訂閱者名單 CSV</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLabel" name="label_broadcaster">
+            <property name="text">
+             <string>排除實況主：</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLineEdit" name="edit_broadcaster">
+            <property name="placeholderText">
+             <string>匯入名單後自動判斷</string>
+            </property>
+            <property name="toolTip">
+             <string>此帳號不會參加抽獎。匯入名單時會以訂閱日期最早的帳號自動判斷，判斷錯誤可手動修改。</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </item>
+        <item>
+         <layout class="QHBoxLayout" name="row_mode">
+          <item>
+           <widget class="QLabel" name="label_mode">
+            <property name="text">
+             <string>月數依據：</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QRadioButton" name="radio_tenure">
+            <property name="text">
+             <string>總訂閱時間</string>
+            </property>
+            <property name="checked">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QRadioButton" name="radio_streak">
+            <property name="text">
+             <string>連續訂閱時間</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="spacer_mode">
+            <property name="orientation">
+             <enum>Qt::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>0</width>
+              <height>0</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+         </layout>
+        </item>
+        <item>
+         <layout class="QHBoxLayout" name="row_search">
+          <item>
+           <widget class="QLineEdit" name="edit_search">
+            <property name="placeholderText">
+             <string>輸入完整 ID</string>
+            </property>
+            <property name="clearButtonEnabled">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="btn_search">
+            <property name="text">
+             <string>搜尋</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </item>
+        <item>
+         <widget class="QTableView" name="table_subs"/>
+        </item>
+        <item>
+         <widget class="QLabel" name="label_sub_count">
+          <property name="text">
+           <string>尚未匯入名單</string>
+          </property>
+          <property name="alignment">
+           <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </widget>
+      <widget class="QGroupBox" name="group_prizes">
+       <property name="title">
+        <string>獎品清單</string>
+       </property>
+       <layout class="QVBoxLayout" name="layout_prizes">
+        <item>
+         <layout class="QHBoxLayout" name="row_prize_input">
+          <item>
+           <widget class="QLineEdit" name="edit_prize_name">
+            <property name="minimumSize">
+             <size>
+              <width>140</width>
+              <height>0</height>
+             </size>
+            </property>
+            <property name="placeholderText">
+             <string>獎品名稱</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QSpinBox" name="spin_prize_count">
+            <property name="suffix">
+             <string> 個</string>
+            </property>
+            <property name="minimum">
+             <number>1</number>
+            </property>
+            <property name="maximum">
+             <number>9999</number>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="btn_prize_add">
+            <property name="text">
+             <string>新增</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="btn_prize_load">
+            <property name="text">
+             <string>匯入獎品…</string>
+            </property>
+            <property name="toolTip">
+             <string>匯入文字檔，每行一個獎品：獎品名稱,數量</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </item>
+        <item>
+         <widget class="QTableWidget" name="table_prizes"/>
+        </item>
+       </layout>
+      </widget>
+     </widget>
+     <widget class="QSplitter" name="splitter_right">
+      <property name="orientation">
+       <enum>Qt::Vertical</enum>
+      </property>
+      <property name="childrenCollapsible">
+       <bool>false</bool>
+      </property>
+      <property name="handleWidth">
+       <number>8</number>
+      </property>
+      <widget class="QWidget" name="panel_settings">
+       <layout class="QVBoxLayout" name="layout_settings">
+        <property name="leftMargin">
+         <number>0</number>
+        </property>
+        <property name="topMargin">
+         <number>0</number>
+        </property>
+        <property name="rightMargin">
+         <number>0</number>
+        </property>
+        <property name="bottomMargin">
+         <number>0</number>
+        </property>
+        <item>
+         <widget class="QGroupBox" name="group_tiers">
+          <property name="title">
+           <string>訂閱階級與倍率</string>
+          </property>
+          <layout class="QGridLayout" name="layout_tiers">
+           <item row="0" column="0">
+            <widget class="QCheckBox" name="chk_tier_1">
+             <property name="text">
+              <string>Tier 1</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item row="1" column="0">
+            <widget class="QDoubleSpinBox" name="spin_rate_1">
+             <property name="prefix">
+              <string>× </string>
+             </property>
+             <property name="minimumSize">
+              <size>
+               <width>90</width>
+               <height>0</height>
+              </size>
+             </property>
+             <property name="decimals">
+              <number>2</number>
+             </property>
+             <property name="maximum">
+              <double>1000.000000000000000</double>
+             </property>
+             <property name="singleStep">
+              <double>0.500000000000000</double>
+             </property>
+             <property name="value">
+              <double>1.000000000000000</double>
+             </property>
+            </widget>
+           </item>
+           <item row="0" column="1">
+            <widget class="QCheckBox" name="chk_tier_2">
+             <property name="text">
+              <string>Tier 2</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item row="1" column="1">
+            <widget class="QDoubleSpinBox" name="spin_rate_2">
+             <property name="prefix">
+              <string>× </string>
+             </property>
+             <property name="minimumSize">
+              <size>
+               <width>90</width>
+               <height>0</height>
+              </size>
+             </property>
+             <property name="decimals">
+              <number>2</number>
+             </property>
+             <property name="maximum">
+              <double>1000.000000000000000</double>
+             </property>
+             <property name="singleStep">
+              <double>0.500000000000000</double>
+             </property>
+             <property name="value">
+              <double>1.000000000000000</double>
+             </property>
+            </widget>
+           </item>
+           <item row="0" column="2">
+            <widget class="QCheckBox" name="chk_tier_3">
+             <property name="text">
+              <string>Tier 3</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item row="1" column="2">
+            <widget class="QDoubleSpinBox" name="spin_rate_3">
+             <property name="prefix">
+              <string>× </string>
+             </property>
+             <property name="minimumSize">
+              <size>
+               <width>90</width>
+               <height>0</height>
+              </size>
+             </property>
+             <property name="decimals">
+              <number>2</number>
+             </property>
+             <property name="maximum">
+              <double>1000.000000000000000</double>
+             </property>
+             <property name="singleStep">
+              <double>0.500000000000000</double>
+             </property>
+             <property name="value">
+              <double>1.000000000000000</double>
+             </property>
+            </widget>
+           </item>
+           <item row="2" column="0" colspan="4">
+            <widget class="QCheckBox" name="chk_free_trial">
+             <property name="text">
+              <string>排除免費試用訂閱</string>
+             </property>
+            </widget>
+           </item>
+           <item row="0" column="3">
+            <widget class="QPushButton" name="btn_tier_all">
+             <property name="text">
+              <string>全選</string>
+             </property>
+            </widget>
+           </item>
+           <item row="1" column="3">
+            <widget class="QPushButton" name="btn_tier_reset">
+             <property name="text">
+              <string>倍率歸 1</string>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </widget>
+        </item>
+        <item>
+         <widget class="QGroupBox" name="group_months">
+          <property name="title">
+           <string>訂閱時間</string>
+          </property>
+          <layout class="QVBoxLayout" name="layout_months">
+           <item>
+            <layout class="QHBoxLayout" name="row_gift">
+             <item>
+              <widget class="QCheckBox" name="chk_gift">
+               <property name="text">
+                <string>排除被送訂閱且月數未滿（不含）</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QSpinBox" name="spin_gift_months">
+               <property name="suffix">
+                <string> 個月</string>
+               </property>
+               <property name="maximum">
+                <number>999</number>
+               </property>
+               <property name="value">
+                <number>99</number>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <spacer name="spacer_gift">
+               <property name="orientation">
+                <enum>Qt::Horizontal</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>0</width>
+                 <height>0</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+            </layout>
+           </item>
+           <item>
+            <layout class="QHBoxLayout" name="row_ranges">
+             <item>
+              <widget class="QTableWidget" name="table_ranges"/>
+             </item>
+             <item>
+              <layout class="QVBoxLayout" name="col_range_buttons">
+               <item>
+                <widget class="QPushButton" name="btn_range_add">
+                 <property name="text">
+                  <string>新增</string>
+                 </property>
+                 <property name="toolTip">
+                  <string>把最後一個區段切出 3 個月，後面接一個新區段</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="btn_range_del">
+                 <property name="text">
+                  <string>刪除</string>
+                 </property>
+                 <property name="toolTip">
+                  <string>刪除最後一個區段</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="btn_range_all">
+                 <property name="text">
+                  <string>全選</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="btn_range_default">
+                 <property name="text">
+                  <string>預設</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <spacer name="spacer_range_buttons">
+                 <property name="orientation">
+                  <enum>Qt::Vertical</enum>
+                 </property>
+                 <property name="sizeHint" stdset="0">
+                  <size>
+                   <width>0</width>
+                   <height>0</height>
+                  </size>
+                 </property>
+                </spacer>
+               </item>
+              </layout>
+             </item>
+            </layout>
+           </item>
+          </layout>
+         </widget>
+        </item>
+       </layout>
+      </widget>
+      <widget class="QGroupBox" name="group_draw">
+       <property name="title">
+        <string>分子在這裡</string>
+       </property>
+       <layout class="QVBoxLayout" name="layout_draw">
+        <item>
+         <layout class="QHBoxLayout" name="row_draw">
+          <item>
+           <widget class="QPushButton" name="btn_draw">
+            <property name="text">
+             <string>分子滾出來</string>
+            </property>
+            <property name="toolTip">
+             <string>從選取的獎品抽出一位</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="btn_draw_all">
+            <property name="text">
+             <string>分子全滾出來</string>
+            </property>
+            <property name="toolTip">
+             <string>把選取的獎品全部抽完</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="spacer_draw">
+            <property name="orientation">
+             <enum>Qt::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>0</width>
+              <height>0</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+          <item>
+           <widget class="QPushButton" name="btn_donate">
+            <property name="text">
+             <string>捐出來</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="btn_redraw">
+            <property name="text">
+             <string>重抽</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </item>
+        <item>
+         <widget class="QLabel" name="label_last_winner">
+          <property name="text">
+           <string>選好獎品後按「分子滾出來」</string>
+          </property>
+          <property name="alignment">
+           <set>Qt::AlignCenter</set>
+          </property>
+          <property name="wordWrap">
+           <bool>true</bool>
+          </property>
+          <property name="textInteractionFlags">
+           <set>Qt::TextSelectableByMouse</set>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QTableWidget" name="table_winners"/>
+        </item>
+        <item>
+         <layout class="QHBoxLayout" name="row_winner_actions">
+          <item>
+           <widget class="QPushButton" name="btn_winners_clear">
+            <property name="text">
+             <string>清除名單</string>
+            </property>
+            <property name="toolTip">
+             <string>清除中獎名單，中獎者會重新加入抽獎</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="spacer_winner_actions">
+            <property name="orientation">
+             <enum>Qt::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>0</width>
+              <height>0</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+          <item>
+           <widget class="QPushButton" name="btn_winners_save">
+            <property name="text">
+             <string>儲存名單…</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </item>
+       </layout>
+      </widget>
+     </widget>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>
