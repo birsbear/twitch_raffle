@@ -29,3 +29,7 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+# 翻譯字串不適合折行
+"src/twitch_raffle/i18n.py" = ["E501"]

@@ -70,7 +70,3 @@ class Winner:
     @property
     def tier_label(self) -> str:
         return f"Tier {self.tier}"
-
-    @property
-    def months_label(self) -> str:
-        return f"{self.months} months"

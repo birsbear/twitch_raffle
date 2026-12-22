@@ -11,6 +11,7 @@ from collections.abc import Iterable, Sequence
 from datetime import datetime
 from pathlib import Path
 
+from .i18n import tr
 from .models import Subscriber
 
 REQUIRED_COLUMNS = ("Username", "Subscribe Date", "Current Tier", "Tenure", "Streak", "Sub Type")
@@ -29,7 +30,7 @@ def load_subscribers(path: str | Path) -> list[Subscriber]:
 def parse_subscribers(reader: csv.DictReader) -> list[Subscriber]:
     missing = [c for c in REQUIRED_COLUMNS if c not in (reader.fieldnames or [])]
     if missing:
-        raise SubscriberFileError(f"缺少欄位：{', '.join(missing)}")
+        raise SubscriberFileError(tr("err.missing_columns", columns=", ".join(missing)))
 
     subscribers = []
     for line_no, row in enumerate(reader, start=2):
@@ -38,7 +39,7 @@ def parse_subscribers(reader: csv.DictReader) -> list[Subscriber]:
         try:
             subscribers.append(_parse_row(row))
         except (ValueError, KeyError) as e:
-            raise SubscriberFileError(f"第 {line_no} 行資料格式錯誤：{e}") from e
+            raise SubscriberFileError(tr("err.bad_row", line=line_no, error=e)) from e
     return subscribers
 
 
@@ -46,7 +47,7 @@ def _parse_row(row: dict[str, str]) -> Subscriber:
     tier_text = row["Current Tier"].strip()
     tier = int(tier_text[-1])  # "Tier 1" -> 1
     if tier not in (1, 2, 3):
-        raise ValueError(f"未知的訂閱層級 {tier_text!r}")
+        raise ValueError(tr("err.unknown_tier", tier=tier_text))
     return Subscriber(
         username=row["Username"].strip(),
         subscribed_at=datetime.fromisoformat(row["Subscribe Date"].strip()),

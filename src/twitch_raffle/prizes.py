@@ -6,6 +6,7 @@ import csv
 from collections.abc import Iterable
 from pathlib import Path
 
+from .i18n import months_text, tr
 from .models import Prize, Winner
 
 
@@ -22,13 +23,15 @@ def parse_prizes(text: str) -> list[Prize]:
         name, sep, count = line.rpartition(",")
         name = name.strip()
         if not sep or not name:
-            raise PrizeFileError(f"第 {line_no} 行格式應為「獎品名稱,數量」：{line!r}")
+            raise PrizeFileError(tr("err.prize_format", line=line_no, text=line))
         try:
             n = int(count.strip())
         except ValueError:
-            raise PrizeFileError(f"第 {line_no} 行的數量不是整數：{count.strip()!r}") from None
+            raise PrizeFileError(
+                tr("err.prize_count_int", line=line_no, text=count.strip())
+            ) from None
         if n <= 0:
-            raise PrizeFileError(f"第 {line_no} 行的數量必須大於 0")
+            raise PrizeFileError(tr("err.prize_count_positive", line=line_no))
         prizes.append(Prize(name, n))
     return prizes
 
@@ -45,12 +48,14 @@ def save_winners(path: str | Path, winners: Iterable[Winner]) -> None:
         # utf-8-sig：讓 Excel 正確顯示中文
         with open(path, "w", encoding="utf-8-sig", newline="") as f:
             writer = csv.writer(f)
-            writer.writerow(["獎項", "中獎者", "層級", "訂閱月份"])
+            writer.writerow(
+                [tr(k) for k in ("export.prize", "export.winner", "export.tier", "export.months")]
+            )
             for w in winners:
-                writer.writerow([w.prize, w.username, w.tier_label, w.months_label])
+                writer.writerow([w.prize, w.username, w.tier_label, months_text(w.months)])
     elif suffix == ".txt":
         with open(path, "w", encoding="utf-8") as f:
             for w in winners:
-                f.write(f"{w.username},{w.prize}, {w.tier_label}, {w.months_label}\n")
+                f.write(f"{w.username},{w.prize}, {w.tier_label}, {months_text(w.months)}\n")
     else:
-        raise ValueError(f"不支援的副檔名：{path.suffix or '(無)'}，請用 .csv 或 .txt")
+        raise ValueError(tr("err.bad_extension", ext=path.suffix or tr("err.no_extension")))

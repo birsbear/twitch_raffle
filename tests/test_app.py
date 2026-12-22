@@ -22,7 +22,9 @@ def qapp():
 @pytest.fixture
 def store(tmp_path):
     """測試用的設定檔，避免寫到真正的登錄檔。"""
-    return QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    store = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    store.setValue("language", "zh_TW")  # 不受執行環境的系統語系影響
+    return store
 
 
 @pytest.fixture(autouse=True)
@@ -212,3 +214,74 @@ def test_unknown_saved_theme_falls_back_to_system(qapp, store):
     store.setValue("theme", "rainbow")
     w = app_module.MainWindow(store)
     assert w.ui.combo_theme.currentData() == "system"
+
+
+def select_language(w, code):
+    w.ui.combo_language.setCurrentIndex(w.ui.combo_language.findData(code))
+
+
+def test_language_switch_translates_everything(window, store):
+    ui = window.ui
+    window.ui.edit_prize_name.setText("公仔")
+    window.ui.btn_prize_add.click()
+    window.ui.btn_draw.click()
+    winner = ui.table_winners.item(0, 1).text()
+
+    select_language(window, "en")
+    assert store.value("language") == "en"
+    assert ui.windowTitle() == "Twitch Sub Raffle"
+    assert ui.group_subs.title() == "Subscribers"
+    assert ui.btn_draw.text() == "Draw one"
+    assert ui.spin_gift_months.suffix() == " months"
+    assert ui.edit_prize_name.placeholderText() == "Prize name"
+    assert ui.label_sub_count.text() == "6 eligible / 9 rows"
+    assert ui.label_last_winner.text() == f"🎉 {winner} won 公仔"
+    assert ui.table_winners.horizontalHeaderItem(1).text() == "Winner"
+    assert window._sub_model.horizontalHeaderItem(1).text() == "Months"
+    assert ui.combo_theme.itemText(0) == "System"
+
+    select_language(window, "ja")
+    assert ui.btn_draw.text() == "1 人抽選"
+    assert ui.table_winners.item(0, 3).text().endswith("か月")
+    assert ui.combo_language.itemText(2) == "日本語"
+
+    select_language(window, "zh_TW")
+    assert ui.btn_draw.text() == "分子滾出來"
+    assert ui.label_last_winner.text() == f"🎉 {winner} 抽中 公仔"
+
+
+def test_language_is_remembered(qapp, store):
+    store.setValue("language", "ja")
+    w = app_module.MainWindow(store)
+    assert w.ui.combo_language.currentData() == "ja"
+    assert w.ui.group_prizes.title() == "景品"
+
+
+def test_language_defaults_to_system_locale(qapp, tmp_path, monkeypatch):
+    fresh = QSettings(str(tmp_path / "fresh.ini"), QSettings.Format.IniFormat)
+    monkeypatch.setattr(app_module.i18n, "detect_language", lambda _name: "en")
+    w = app_module.MainWindow(fresh)
+    assert w.ui.combo_language.currentData() == "en"
+    assert w.ui.btn_load_subs.text() == "Import list…"
+
+
+def test_messages_are_translated(window, messages, store):
+    select_language(window, "en")
+    window.ui.edit_prize_name.setText("Grand prize")
+    window.ui.spin_prize_count.setValue(20)
+    window.ui.btn_prize_add.click()
+    window.ui.btn_draw_all.click()
+    assert messages == [("Notice", "No one left to draw (or every multiplier is 0).")]
+
+
+def test_long_banner_shrinks_instead_of_wrapping(window):
+    label = window.ui.label_last_winner
+    label.resize(300, 40)
+    window._banner_winner = ("a_really_long_username_for_testing", "一個名字很長很長的超級大獎")
+    window._render_banner()
+    assert not label.wordWrap()
+    assert "font-size: 10pt" in label.styleSheet()
+    window._banner_winner = ("bob", "公仔")
+    label.resize(800, 40)
+    window._render_banner()
+    assert "font-size: 18pt" in label.styleSheet()

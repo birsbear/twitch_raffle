@@ -48,6 +48,32 @@
       </spacer>
      </item>
      <item>
+      <widget class="QLabel" name="label_language">
+       <property name="text">
+        <string>語言：</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QComboBox" name="combo_language"/>
+     </item>
+     <item>
+      <spacer name="spacer_language_theme">
+       <property name="orientation">
+        <enum>Qt::Horizontal</enum>
+       </property>
+       <property name="sizeType">
+        <enum>QSizePolicy::Fixed</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>16</width>
+         <height>0</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+     <item>
       <widget class="QLabel" name="label_theme">
        <property name="text">
         <string>主題：</string>

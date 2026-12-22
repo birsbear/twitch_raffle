@@ -6,21 +6,33 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from PySide6.QtCore import QFile, QSettings, Qt
-from PySide6.QtGui import QGuiApplication, QIcon, QStandardItem, QStandardItemModel
+from PySide6.QtCore import QEvent, QFile, QLibraryInfo, QLocale, QObject, QSettings, Qt, QTranslator
+from PySide6.QtGui import (
+    QFont,
+    QFontMetrics,
+    QGuiApplication,
+    QIcon,
+    QStandardItem,
+    QStandardItemModel,
+)
 from PySide6.QtUiTools import QUiLoader
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
+    QComboBox,
     QFileDialog,
+    QGroupBox,
     QHeaderView,
     QMessageBox,
+    QSizePolicy,
     QTableView,
     QTableWidget,
     QTableWidgetItem,
     QWidget,
 )
 
+from . import i18n
+from .i18n import LANGUAGES, months_text, tr
 from .loader import SubscriberFileError, exclude_user, guess_broadcaster, load_subscribers
 from .models import TIERS, MonthField, MonthRange, Prize, Subscriber, Winner
 from .prizes import PrizeFileError, load_prizes, save_winners
@@ -36,7 +48,6 @@ COL_ENABLED, COL_START, COL_END, COL_RATE = range(4)
 TWITCH_PURPLE = "#9146FF"
 TWITCH_PURPLE_TEXT = "#A970FF"  # 文字用，在淺色與深色背景上都清楚
 CELL_PADDING = 24
-BANNER_HINT = "選好獎品後按「分子滾出來」"
 STYLE_SHEET = f"""
 QPushButton#btn_draw, QPushButton#btn_draw_all {{
     background-color: {TWITCH_PURPLE};
@@ -55,7 +66,6 @@ QPushButton#btn_draw:disabled, QPushButton#btn_draw_all:disabled {{
 QLabel#label_last_winner {{ color: palette(placeholder-text); padding: 4px; }}
 QLabel#label_last_winner[winner="true"] {{
     color: {TWITCH_PURPLE_TEXT};
-    font-size: 18pt;
     font-weight: bold;
 }}
 QLabel#label_sub_count {{ color: palette(placeholder-text); }}
@@ -63,10 +73,10 @@ QLabel#label_sub_count {{ color: palette(placeholder-text); }}
 
 
 SETTINGS_ORG, SETTINGS_APP = "twitch_raffle", "TwitchRaffle"
-THEMES = {  # 設定值 -> (顯示名稱, Qt 色彩配置；None 代表跟隨系統)
-    "system": ("跟隨系統", None),
-    "light": ("淺色", Qt.ColorScheme.Light),
-    "dark": ("深色", Qt.ColorScheme.Dark),
+THEMES = {  # 設定值 -> (翻譯 key, Qt 色彩配置；None 代表跟隨系統)
+    "system": ("theme.system", None),
+    "light": ("theme.light", Qt.ColorScheme.Light),
+    "dark": ("theme.dark", Qt.ColorScheme.Dark),
 }
 
 
@@ -128,6 +138,43 @@ def _fit_columns(table: QTableView) -> None:
             table.setColumnWidth(col, table.columnWidth(col) + CELL_PADDING)
 
 
+BANNER_MAX_PT, BANNER_MIN_PT = 18, 10
+
+
+class _BannerFitter(QObject):
+    """得獎者橫幅維持一行：文字太長時自動縮小字體，而不是換行後被截掉。"""
+
+    def __init__(self, label) -> None:
+        super().__init__(label)
+        self._label = label
+        label.setWordWrap(False)
+        # 寬度由版面決定，長文字不會把視窗撐寬
+        label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        label.installEventFilter(self)
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802 (Qt 命名)
+        if event.type() == QEvent.Type.Resize:
+            self.fit()
+        return False
+
+    def fit(self) -> None:
+        label = self._label
+        if not label.property("winner"):
+            label.setStyleSheet("")
+            return
+        available = max(label.width() - 16, 50)
+        font = QFont(label.font())
+        font.setBold(True)
+        size = BANNER_MAX_PT
+        while size > BANNER_MIN_PT:
+            font.setPointSize(size)
+            if QFontMetrics(font).horizontalAdvance(label.text()) <= available:
+                break
+            size -= 1
+        label.setStyleSheet(f"font-size: {size}pt;")
+        label.setMinimumHeight(QFontMetrics(font).height() + 8)
+
+
 def _no_args(fn):
     """把需要零參數的函式包成可接任何 signal 的 slot（忽略 signal 傳來的參數）。"""
     return lambda *_: fn()
@@ -135,15 +182,14 @@ def _no_args(fn):
 
 def _setup_table(
     table: QTableView,
-    headers: Sequence[str],
+    columns: int,
     stretch: Sequence[int],
     *,
     editable: bool = False,
 ) -> None:
     """統一表格外觀：整列選取、交錯底色；stretch 中的欄位隨視窗伸縮，其他欄位依內容寬度。"""
     if isinstance(table, QTableWidget):
-        table.setColumnCount(len(headers))
-        table.setHorizontalHeaderLabels(list(headers))
+        table.setColumnCount(columns)
     table.setAlternatingRowColors(True)
     table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
     table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -152,7 +198,7 @@ def _setup_table(
     table.verticalHeader().setDefaultSectionSize(26)
     header = table.horizontalHeader()
     header.setHighlightSections(False)
-    for col in range(len(headers)):
+    for col in range(columns):
         mode = (
             QHeaderView.ResizeMode.Stretch if col in stretch else QHeaderView.ResizeMode.Interactive
         )
@@ -178,7 +224,12 @@ class MainWindow:
         self._tier_checks = {1: ui.chk_tier_1, 2: ui.chk_tier_2, 3: ui.chk_tier_3}
         self._tier_rates = {1: ui.spin_rate_1, 2: ui.spin_rate_2, 3: ui.spin_rate_3}
 
+        self._qt_translator: QTranslator | None = None
+        self._banner_winner: tuple[str, str] | None = None  # (帳號, 獎品)，切換語言時重畫
+
         self._setup_widgets()
+        self._banner_fitter = _BannerFitter(self.ui.label_last_winner)
+        self._setup_language()
         self._setup_theme()
         self._connect_signals()
         self._set_month_ranges(DEFAULT_MONTH_RANGES)
@@ -201,24 +252,106 @@ class MainWindow:
         ui.splitter_right.setStretchFactor(0, 0)
         ui.splitter_right.setStretchFactor(1, 1)
 
-        sub_headers = ["ID", "月份", "層級", "類別"]
-        self._sub_model = QStandardItemModel(0, len(sub_headers), ui.table_subs)
-        self._sub_model.setHorizontalHeaderLabels(sub_headers)
+        # 各表格的欄位標題（翻譯 key；None 為空白標題），切換語言時重新套用
+        self._headers = {
+            ui.table_subs: ("header.id", "header.months", "header.tier", "header.type"),
+            ui.table_prizes: ("header.prize", "header.count"),
+            ui.table_winners: ("header.award", "header.winner", "header.tier", "header.length"),
+            ui.table_ranges: (None, "header.start", "header.end", "header.rate"),
+        }
+        self._sub_model = QStandardItemModel(0, 4, ui.table_subs)
         ui.table_subs.setModel(self._sub_model)
-        _setup_table(ui.table_subs, sub_headers, stretch=[0])
-
-        _setup_table(ui.table_prizes, ["獎品", "數量"], stretch=[0])
-        _setup_table(ui.table_winners, ["獎項", "中獎者", "層級", "訂閱時間"], stretch=[0, 1])
-        _setup_table(
-            ui.table_ranges, ["", "開始月份", "結束月份", "倍率"], stretch=[1, 2, 3], editable=True
-        )
+        _setup_table(ui.table_subs, 4, stretch=[0])
+        _setup_table(ui.table_prizes, 2, stretch=[0])
+        _setup_table(ui.table_winners, 4, stretch=[0, 1])
+        _setup_table(ui.table_ranges, 4, stretch=[1, 2, 3], editable=True)
         ui.table_ranges.verticalHeader().setVisible(False)
         ui.table_ranges.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
 
+    # ------------------------------------------------------------------ 語言
+
+    def _setup_language(self) -> None:
+        # 下拉選單寬度隨翻譯後的文字調整，避免「システム設定」被截掉
+        for box in (self.ui.combo_language, self.ui.combo_theme):
+            box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        combo = self.ui.combo_language
+        for code, name in LANGUAGES.items():
+            combo.addItem(name, code)
+        saved = self._store.value("language")
+        code = str(saved) if saved in LANGUAGES else i18n.detect_language(QLocale.system().name())
+        combo.setCurrentIndex(combo.findData(code))
+        self._apply_language(code)
+        combo.currentIndexChanged.connect(_no_args(self._on_language_changed))
+
+    def _on_language_changed(self) -> None:
+        code = self.ui.combo_language.currentData()
+        self._store.setValue("language", code)
+        self._apply_language(code)
+
+    def _apply_language(self, code: str) -> None:
+        i18n.set_language(code)
+        self._install_qt_translator(code)
+        self._retranslate()
+
+    def _install_qt_translator(self, code: str) -> None:
+        """Qt 內建文字（例如對話框的「確定」「取消」）也跟著切換語言。"""
+        app = QApplication.instance()
+        if app is None:
+            return
+        if self._qt_translator is not None:
+            app.removeTranslator(self._qt_translator)
+            self._qt_translator = None
+        translator = QTranslator(self.ui)
+        folder = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
+        if translator.load(f"qtbase_{code}", folder):
+            app.installTranslator(translator)
+            self._qt_translator = translator
+
+    def _retranslate(self) -> None:
+        ui = self.ui
+        ui.setWindowTitle(tr("window.title"))
+        # 依 objectName 套用文字：ui.<name>、ui.<name>.tip/.placeholder/.suffix
+        for widget in ui.findChildren(QWidget):
+            key = f"ui.{widget.objectName()}"
+            if widget in (ui.label_sub_count, ui.label_last_winner):
+                continue  # 內容依狀態而定，另外處理
+            if i18n.has(key):
+                if isinstance(widget, QGroupBox):
+                    widget.setTitle(tr(key))
+                else:
+                    widget.setText(tr(key))
+            if i18n.has(f"{key}.tip"):
+                widget.setToolTip(tr(f"{key}.tip"))
+            if i18n.has(f"{key}.placeholder"):
+                widget.setPlaceholderText(tr(f"{key}.placeholder"))
+            if i18n.has(f"{key}.suffix"):
+                widget.setSuffix(tr(f"{key}.suffix"))
+
+        for i in range(ui.combo_theme.count()):
+            ui.combo_theme.setItemText(i, tr(THEMES[ui.combo_theme.itemData(i)][0]))
+
+        for table, keys in self._headers.items():
+            labels = [tr(k) if k else "" for k in keys]
+            if table is ui.table_subs:
+                self._sub_model.setHorizontalHeaderLabels(labels)
+            else:
+                table.setHorizontalHeaderLabels(labels)
+
+        self._render_banner()
+        self._render_winners()
+        if self._subscribers:
+            self.refresh()
+        else:
+            ui.label_sub_count.setText(tr("ui.label_sub_count"))
+        for table in self._headers:
+            _fit_columns(table)
+
+    # ------------------------------------------------------------------ 主題
+
     def _setup_theme(self) -> None:
         combo = self.ui.combo_theme
-        for key, (label, _) in THEMES.items():
-            combo.addItem(label, key)
+        for key, (label_key, _) in THEMES.items():
+            combo.addItem(tr(label_key), key)
         saved = str(self._store.value("theme", "system"))
         combo.setCurrentIndex(max(combo.findData(saved), 0))
         apply_theme(combo.currentData())
@@ -293,14 +426,16 @@ class MainWindow:
         entries = eligible_entries(self._pool(), self.settings())
         self._render_subscribers(entries)
         drawable = sum(1 for e in entries if e.weight > 0)
-        self.ui.label_sub_count.setText(f"可抽獎 {drawable} 人／名單 {len(self._subscribers)} 筆")
+        self.ui.label_sub_count.setText(
+            tr("subs.count", drawable=drawable, total=len(self._subscribers))
+        )
 
     def _render_subscribers(self, entries: Sequence[Entry]) -> None:
         model = self._sub_model
         model.removeRows(0, model.rowCount())
         for e in entries:
             s = e.subscriber
-            row = [s.username, f"{e.months} months", s.tier_label, s.sub_type]
+            row = [s.username, months_text(e.months), s.tier_label, s.sub_type]
             model.appendRow([QStandardItem(text) for text in row])
         _fit_columns(self.ui.table_subs)
 
@@ -312,12 +447,17 @@ class MainWindow:
         for spin in self._tier_rates.values():
             spin.setValue(1.0)
 
-    def _show_banner(self, text: str, *, winner: bool) -> None:
+    def _render_banner(self) -> None:
         label = self.ui.label_last_winner
-        label.setText(text)
-        label.setProperty("winner", winner)
+        if self._banner_winner is None:
+            label.setText(tr("banner.hint"))
+        else:
+            user, prize = self._banner_winner
+            label.setText(tr("banner.winner", user=user, prize=prize))
+        label.setProperty("winner", self._banner_winner is not None)
         label.style().unpolish(label)  # 讓樣式表依新的屬性重新套用
         label.style().polish(label)
+        self._banner_fitter.fit()
 
     def _update_actions(self) -> None:
         """依目前狀態啟用或停用按鈕。"""
@@ -387,7 +527,9 @@ class MainWindow:
             return
         split_end = start + 2
         if split_end + 1 > MAX_MONTH:
-            QMessageBox.information(self.ui, "無法新增", f"最後一個區段已經不到 {MAX_MONTH} 個月")
+            QMessageBox.information(
+                self.ui, tr("msg.cannot_add"), tr("msg.cannot_add_body", max=MAX_MONTH)
+            )
             return
         self._set_row(last, end=split_end)
         table.insertRow(last + 1)
@@ -398,7 +540,7 @@ class MainWindow:
         table = self.ui.table_ranges
         rows = table.rowCount()
         if rows <= 1:
-            QMessageBox.information(self.ui, "錯誤", "再刪乾脆別抽獎啦~~~")
+            QMessageBox.information(self.ui, tr("msg.error"), tr("msg.last_range"))
             return
         table.removeRow(rows - 1)
         self._set_row(rows - 2, end=MAX_MONTH)
@@ -424,7 +566,7 @@ class MainWindow:
 
     def _open_subscribers(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
-            self.ui, "開啟訂閱者名單", self._last_dir, "訂閱者名單 (*.csv)"
+            self.ui, tr("dlg.open_subs"), self._last_dir, tr("filter.subs")
         )
         if not path:
             return
@@ -432,7 +574,7 @@ class MainWindow:
         try:
             subscribers = load_subscribers(path)
         except (SubscriberFileError, OSError, UnicodeDecodeError) as e:
-            QMessageBox.warning(self.ui, "讀取失敗", f"無法讀取訂閱者名單：\n{e}")
+            QMessageBox.warning(self.ui, tr("msg.read_failed"), tr("msg.read_subs_failed", error=e))
             return
         self._subscribers = subscribers
         self._drawn.clear()
@@ -480,7 +622,7 @@ class MainWindow:
 
     def _open_prizes(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
-            self.ui, "開啟獎品清單", self._last_dir, "Text File (*.txt)"
+            self.ui, tr("dlg.open_prizes"), self._last_dir, tr("filter.txt")
         )
         if not path:
             return
@@ -488,7 +630,9 @@ class MainWindow:
         try:
             self._prizes = load_prizes(path)
         except (PrizeFileError, OSError, UnicodeDecodeError) as e:
-            QMessageBox.warning(self.ui, "讀取失敗", f"無法讀取獎品清單：\n{e}")
+            QMessageBox.warning(
+                self.ui, tr("msg.read_failed"), tr("msg.read_prizes_failed", error=e)
+            )
             return
         self._render_prizes(0)
 
@@ -502,14 +646,15 @@ class MainWindow:
 
         entry = draw(eligible_entries(self._pool(), self.settings()))
         if entry is None:
-            QMessageBox.information(self.ui, "提示", "沒有可以抽獎的訂閱者了（或倍率都是 0）")
+            QMessageBox.information(self.ui, tr("msg.notice"), tr("msg.no_candidates"))
             return False
 
         prize = self._prizes[row]
         sub = entry.subscriber
         self._winners.append(Winner(prize.name, sub.username, sub.tier, entry.months))
         self._drawn.add(sub.username.casefold())
-        self._show_banner(f"🎉 {sub.username} 抽中 {prize.name}", winner=True)
+        self._banner_winner = (sub.username, prize.name)
+        self._render_banner()
 
         if prize.count > 1:
             self._prizes[row] = Prize(prize.name, prize.count - 1)
@@ -535,7 +680,7 @@ class MainWindow:
         table = self.ui.table_winners
         table.setRowCount(len(self._winners))
         for row, w in enumerate(self._winners):
-            values = (w.prize, w.username, w.tier_label, w.months_label)
+            values = (w.prize, w.username, w.tier_label, months_text(w.months))
             for col, text in enumerate(values):
                 table.setItem(row, col, QTableWidgetItem(text))
         _fit_columns(table)
@@ -546,14 +691,15 @@ class MainWindow:
         """清除中獎名單，已中獎的人重新回到抽獎名單。"""
         self._winners.clear()
         self._drawn.clear()
-        self._show_banner(BANNER_HINT, winner=False)
+        self._banner_winner = None
+        self._render_banner()
         self._render_winners()
         self.refresh()
 
     def _save_winners(self) -> None:
-        csv_filter, txt_filter = "CSV File (*.csv)", "Text File (*.txt)"
+        csv_filter, txt_filter = tr("filter.csv"), tr("filter.txt")
         path, selected = QFileDialog.getSaveFileName(
-            self.ui, "儲存中獎名單", self._last_dir, f"{csv_filter};;{txt_filter}"
+            self.ui, tr("dlg.save_winners"), self._last_dir, f"{csv_filter};;{txt_filter}"
         )
         if not path:
             return
@@ -564,9 +710,9 @@ class MainWindow:
         try:
             save_winners(target, self._winners)
         except OSError as e:
-            QMessageBox.warning(self.ui, "存檔失敗", f"無法儲存檔案：\n{e}")
+            QMessageBox.warning(self.ui, tr("msg.save_failed"), tr("msg.save_failed_body", error=e))
             return
-        QMessageBox.information(self.ui, "成功", "存檔成功")
+        QMessageBox.information(self.ui, tr("msg.saved"), tr("msg.saved_body"))
 
 
 def main() -> int:
