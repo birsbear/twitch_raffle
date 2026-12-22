@@ -296,3 +296,58 @@ def test_list_total_excludes_broadcaster(window):
     window.ui.edit_broadcaster.setText("alice")
     window.ui.edit_broadcaster.editingFinished.emit()
     assert window.ui.label_sub_count.text() == "可抽獎 8 人／名單 8 筆"
+
+
+def test_default_window_fits_screen(qapp, store):
+    w = app_module.MainWindow(store)
+    w.show()
+    area = w.ui.screen().availableGeometry()
+    minimum = w.ui.minimumSize()
+    # 不超出螢幕（螢幕比最小尺寸還小時，以最小尺寸為準；測試用的虛擬螢幕只有 800×800）
+    assert w.ui.width() <= max(area.width(), minimum.width())
+    assert w.ui.height() <= max(area.height(), minimum.height())
+    w.ui.close()
+
+
+def test_window_size_and_splitters_are_remembered(qapp, store):
+    w = app_module.MainWindow(store)
+    w.show()
+    w.ui.resize(900, 700)  # 測試用的虛擬螢幕只有 800×800，寬度用最小值 900
+    qapp.processEvents()
+    default_sizes = w.ui.splitter_left.sizes()
+    w.ui.splitter_left.setSizes([200, 400])
+    qapp.processEvents()
+    dragged = w.ui.splitter_left.sizes()
+    assert dragged != default_sizes
+    w.ui.close()
+    assert store.value("window/geometry") is not None
+
+    again = app_module.MainWindow(store)
+    again.show()
+    assert again.ui.size().toTuple() == (900, 700)
+    qapp.processEvents()
+    assert again.ui.splitter_left.sizes() == dragged
+    again.ui.close()
+
+
+def test_cells_show_full_text_on_hover(window):
+    window.ui.edit_prize_name.setText("一個名字很長很長的超級大獎")
+    window.ui.btn_prize_add.click()
+    assert window.ui.table_prizes.item(0, 0).toolTip() == "一個名字很長很長的超級大獎"
+    window.ui.btn_draw.click()
+    winner = window.ui.table_winners.item(0, 1)
+    assert winner.toolTip() == winner.text()
+    assert window._sub_model.item(0, 0).toolTip() == window._sub_model.item(0, 0).text()
+
+
+def test_banner_elides_with_tooltip_when_too_long(window, qapp):
+    window.show()
+    window.ui.resize(900, 600)
+    qapp.processEvents()
+    label = window.ui.label_last_winner
+    long_name = "x" * 200
+    window._banner_winner = (long_name, "公仔")
+    window._render_banner()
+    assert label.text().endswith("…")
+    assert long_name in label.toolTip()
+    window.ui.close()

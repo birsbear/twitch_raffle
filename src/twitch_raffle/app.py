@@ -42,6 +42,7 @@ PACKAGE_DIR = Path(__file__).resolve().parent
 UI_FILE = PACKAGE_DIR / "ui" / "main_window.ui"
 ICON_FILE = PACKAGE_DIR / "resources" / "icon.ico"
 
+DEFAULT_SIZE = (1200, 800)
 MAX_MONTH = 200  # 最後一個月數區段的上限
 COL_ENABLED, COL_START, COL_END, COL_RATE = range(4)
 
@@ -142,11 +143,13 @@ BANNER_MAX_PT, BANNER_MIN_PT = 18, 10
 
 
 class _BannerFitter(QObject):
-    """得獎者橫幅維持一行：文字太長時自動縮小字體，而不是換行後被截掉。"""
+    """得獎者橫幅維持一行：文字太長時先縮小字體；縮到最小仍放不下時，
+    以「…」截斷並把完整文字放進滑鼠提示，而不是換行後被截掉。"""
 
     def __init__(self, label) -> None:
         super().__init__(label)
         self._label = label
+        self._full_text = ""
         label.setWordWrap(False)
         # 寬度由版面決定，長文字不會把視窗撐寬
         label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
@@ -157,10 +160,18 @@ class _BannerFitter(QObject):
             self.fit()
         return False
 
+    def set_text(self, text: str, *, winner: bool) -> None:
+        self._full_text = text
+        self._label.setText(text)
+        self._label.setProperty("winner", winner)
+        self.fit()
+
     def fit(self) -> None:
         label = self._label
+        label.setToolTip("")
         if not label.property("winner"):
             label.setStyleSheet("")
+            label.setText(self._full_text)
             return
         available = max(label.width() - 16, 50)
         font = QFont(label.font())
@@ -168,11 +179,40 @@ class _BannerFitter(QObject):
         size = BANNER_MAX_PT
         while size > BANNER_MIN_PT:
             font.setPointSize(size)
-            if QFontMetrics(font).horizontalAdvance(label.text()) <= available:
+            if QFontMetrics(font).horizontalAdvance(self._full_text) <= available:
                 break
             size -= 1
+        font.setPointSize(size)
+        metrics = QFontMetrics(font)
         label.setStyleSheet(f"font-size: {size}pt;")
-        label.setMinimumHeight(QFontMetrics(font).height() + 8)
+        label.setMinimumHeight(metrics.height() + 8)
+        text = self._full_text
+        # 視窗還沒顯示時寬度不準，只在可見時才截斷
+        if label.isVisible() and metrics.horizontalAdvance(text) > available:
+            text = metrics.elidedText(text, Qt.TextElideMode.ElideRight, available)
+            label.setToolTip(self._full_text)
+        label.setText(text)
+
+
+class _CloseWatcher(QObject):
+    """視窗關閉時呼叫 callback（用來記住視窗大小與分隔線位置）。"""
+
+    def __init__(self, widget, callback) -> None:
+        super().__init__(widget)
+        self._callback = callback
+        widget.installEventFilter(self)
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802 (Qt 命名)
+        if event.type() == QEvent.Type.Close:
+            self._callback()
+        return False
+
+
+def _item(cls, text: str):
+    """建立表格項目，滑鼠停留時顯示完整文字（欄寬不夠被截斷時用）。"""
+    item = cls(text)
+    item.setToolTip(text)
+    return item
 
 
 def _no_args(fn):
@@ -229,6 +269,7 @@ class MainWindow:
 
         self._setup_widgets()
         self._banner_fitter = _BannerFitter(self.ui.label_last_winner)
+        self._close_watcher = _CloseWatcher(self.ui, self._save_window_state)
         self._setup_language()
         self._setup_theme()
         self._connect_signals()
@@ -236,7 +277,41 @@ class MainWindow:
         self._update_actions()
 
     def show(self) -> None:
+        self._restore_window_state()
         self.ui.show()
+
+    # ------------------------------------------------------------------ 視窗大小
+
+    SPLITTERS = ("splitter_main", "splitter_left", "splitter_right")
+
+    def _restore_window_state(self) -> None:
+        """還原上次的視窗大小與分隔線位置；第一次開啟時依螢幕大小決定。"""
+        geometry = self._store.value("window/geometry")
+        if geometry is None or not self.ui.restoreGeometry(geometry):
+            self._apply_default_geometry()
+        for name in self.SPLITTERS:
+            state = self._store.value(f"window/{name}")
+            if state is not None:
+                getattr(self.ui, name).restoreState(state)
+
+    def _apply_default_geometry(self) -> None:
+        """預設約佔螢幕 75%（至少 1200×800，但不超過可用範圍），並置中。"""
+        screen = self.ui.screen() or QGuiApplication.primaryScreen()
+        if screen is None:
+            self.ui.resize(*DEFAULT_SIZE)
+            return
+        area = screen.availableGeometry()
+        width = min(max(int(area.width() * 0.75), DEFAULT_SIZE[0]), area.width())
+        height = min(max(int(area.height() * 0.8), DEFAULT_SIZE[1]), area.height())
+        self.ui.resize(width, height)
+        frame = self.ui.frameGeometry()
+        frame.moveCenter(area.center())
+        self.ui.move(frame.topLeft())
+
+    def _save_window_state(self) -> None:
+        self._store.setValue("window/geometry", self.ui.saveGeometry())
+        for name in self.SPLITTERS:
+            self._store.setValue(f"window/{name}", getattr(self.ui, name).saveState())
 
     # ------------------------------------------------------------------ 初始化
 
@@ -266,6 +341,9 @@ class MainWindow:
         _setup_table(ui.table_winners, 4, stretch=[0, 1])
         _setup_table(ui.table_ranges, 4, stretch=[1, 2, 3], editable=True)
         ui.table_ranges.verticalHeader().setVisible(False)
+        ui.table_ranges.setMinimumHeight(26 * 4)
+        ui.table_winners.setMinimumHeight(26 * 4)  # 至少看得到 3 位得獎者
+        ui.table_ranges.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
         ui.table_ranges.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
 
     # ------------------------------------------------------------------ 語言
@@ -439,7 +517,7 @@ class MainWindow:
         for e in entries:
             s = e.subscriber
             row = [s.username, months_text(e.months), s.tier_label, s.sub_type]
-            model.appendRow([QStandardItem(text) for text in row])
+            model.appendRow([_item(QStandardItem, text) for text in row])
         _fit_columns(self.ui.table_subs)
 
     def _select_all_tiers(self) -> None:
@@ -453,14 +531,13 @@ class MainWindow:
     def _render_banner(self) -> None:
         label = self.ui.label_last_winner
         if self._banner_winner is None:
-            label.setText(tr("banner.hint"))
+            self._banner_fitter.set_text(tr("banner.hint"), winner=False)
         else:
             user, prize = self._banner_winner
-            label.setText(tr("banner.winner", user=user, prize=prize))
-        label.setProperty("winner", self._banner_winner is not None)
+            text = tr("banner.winner", user=user, prize=prize)
+            self._banner_fitter.set_text(text, winner=True)
         label.style().unpolish(label)  # 讓樣式表依新的屬性重新套用
         label.style().polish(label)
-        self._banner_fitter.fit()
 
     def _update_actions(self) -> None:
         """依目前狀態啟用或停用按鈕。"""
@@ -592,7 +669,7 @@ class MainWindow:
         table = self.ui.table_prizes
         table.setRowCount(len(self._prizes))
         for row, p in enumerate(self._prizes):
-            table.setItem(row, 0, QTableWidgetItem(p.name))
+            table.setItem(row, 0, _item(QTableWidgetItem, p.name))
             count = QTableWidgetItem(str(p.count))
             count.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             table.setItem(row, 1, count)
@@ -685,7 +762,7 @@ class MainWindow:
         for row, w in enumerate(self._winners):
             values = (w.prize, w.username, w.tier_label, months_text(w.months))
             for col, text in enumerate(values):
-                table.setItem(row, col, QTableWidgetItem(text))
+                table.setItem(row, col, _item(QTableWidgetItem, text))
         _fit_columns(table)
         table.scrollToBottom()
         self._update_actions()
