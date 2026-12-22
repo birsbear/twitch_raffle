@@ -3,7 +3,14 @@ import csv
 import pytest
 
 from twitch_raffle.models import Prize, Winner
-from twitch_raffle.prizes import PrizeFileError, load_prizes, parse_prizes, save_winners
+from twitch_raffle.prizes import (
+    PrizeFileError,
+    add_prize,
+    load_prizes,
+    parse_prizes,
+    returned_prize_name,
+    save_winners,
+)
 
 
 def test_parse_prizes():
@@ -55,3 +62,30 @@ def test_save_winners_txt(tmp_path):
 def test_save_winners_rejects_other_extension(tmp_path):
     with pytest.raises(ValueError):
         save_winners(tmp_path / "winners.xlsx", WINNERS)
+
+
+LABELS = ["捐出來", "重抽", "Given back", "Redraw"]
+
+
+@pytest.mark.parametrize(
+    ("name", "label", "expected"),
+    [
+        ("公仔", "捐出來", "公仔 - 捐出來"),
+        ("公仔 - 重抽", "捐出來", "公仔 - 捐出來"),
+        ("公仔 - 捐出來", "捐出來", "公仔 - 捐出來"),
+        ("公仔 - 重抽 - 捐出來", "重抽", "公仔 - 重抽"),
+        ("公仔 - Redraw", "重抽", "公仔 - 重抽"),  # 切換語言前後的標記也能辨識
+        ("A - B", "重抽", "A - B - 重抽"),  # 不是標記的「 - 」保留
+        (" - 重抽", "重抽", " - 重抽 - 重抽"),  # 名稱本身就是標記時不去掉
+    ],
+)
+def test_returned_prize_name(name, label, expected):
+    assert returned_prize_name(name, label, LABELS) == expected
+
+
+def test_add_prize_merges_same_name():
+    prizes = [Prize("公仔", 1)]
+    assert add_prize(prizes, "公仔 - 捐出來") == 1
+    assert add_prize(prizes, "公仔 - 捐出來") == 1
+    assert add_prize(prizes, "公仔", 2) == 0
+    assert prizes == [Prize("公仔", 3), Prize("公仔 - 捐出來", 2)]

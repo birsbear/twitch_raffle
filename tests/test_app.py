@@ -351,3 +351,125 @@ def test_banner_elides_with_tooltip_when_too_long(window, qapp):
     assert label.text().endswith("…")
     assert long_name in label.toolTip()
     window.ui.close()
+
+
+def draw_n(window, prize, n):
+    window.ui.edit_prize_name.setText(prize)
+    window.ui.spin_prize_count.setValue(n)
+    window.ui.btn_prize_add.click()
+    window.ui.btn_draw_all.click()
+
+
+def winner_names(window):
+    table = window.ui.table_winners
+    return [table.item(r, 1).text() for r in range(table.rowCount())]
+
+
+def test_donate_and_redraw_need_selected_winner(window):
+    assert not window.ui.btn_donate.isEnabled() and not window.ui.btn_redraw.isEnabled()
+    draw_n(window, "公仔", 1)
+    assert not window.ui.btn_donate.isEnabled()
+    window.ui.table_winners.selectRow(0)
+    assert window.ui.btn_donate.isEnabled() and window.ui.btn_redraw.isEnabled()
+
+
+def test_donate_returns_prize_and_keeps_person_out(window):
+    draw_n(window, "公仔", 2)
+    first, second = winner_names(window)
+    window.ui.table_winners.selectRow(0)
+    window.ui.btn_donate.click()
+
+    assert winner_names(window) == [second]
+    assert [(p.name, p.count) for p in window._prizes] == [("公仔 - 捐出來", 1)]
+    assert window._selected_prize_row() == 0  # 退回的獎品自動選取，可以直接再抽
+    assert first not in listed_names(window)  # 捐出來的人不會回到抽獎名單
+    assert not window.ui.btn_donate.isEnabled()
+
+    window.ui.btn_draw.click()
+    assert first not in winner_names(window)
+    assert window.ui.table_winners.item(1, 0).text() == "公仔 - 捐出來"
+
+
+def test_redraw_returns_prize_and_person(window):
+    draw_n(window, "公仔", 1)
+    (first,) = winner_names(window)
+    assert first not in listed_names(window)
+    window.ui.table_winners.selectRow(0)
+    window.ui.btn_redraw.click()
+
+    assert winner_names(window) == []
+    assert [(p.name, p.count) for p in window._prizes] == [("公仔 - 重抽", 1)]
+    assert first in listed_names(window)  # 重抽的人回到抽獎名單
+    assert window.ui.label_last_winner.text() == "選好獎品後按「分子滾出來」"
+
+
+def test_returned_prizes_merge_and_replace_mark(window):
+    draw_n(window, "公仔", 3)
+    for _ in range(2):
+        window.ui.table_winners.selectRow(0)
+        window.ui.btn_donate.click()
+    assert [(p.name, p.count) for p in window._prizes] == [("公仔 - 捐出來", 2)]
+
+    window._select_prize(0)
+    window.ui.btn_draw.click()
+    row = window.ui.table_winners.rowCount() - 1
+    window.ui.table_winners.selectRow(row)
+    window.ui.btn_redraw.click()
+    assert [(p.name, p.count) for p in window._prizes] == [("公仔 - 捐出來", 1), ("公仔 - 重抽", 1)]
+
+
+def test_marks_follow_language(window):
+    select_language(window, "en")
+    draw_n(window, "Figure", 1)
+    window.ui.table_winners.selectRow(0)
+    window.ui.btn_donate.click()
+    assert window._prizes[0].name == "Figure - Given back"
+
+
+def search(window, text):
+    window.ui.edit_search.setText(text)
+    window.ui.btn_search.click()
+    return window.ui.table_subs.currentIndex().row()
+
+
+def test_search_jumps_to_exact_id(window):
+    names = listed_names(window)
+    row = search(window, "frank")
+    assert names[row] == "frank"
+    assert window.ui.table_subs.selectionModel().isRowSelected(row)
+    assert search(window, "FRANK") == row  # Twitch ID 不分大小寫
+
+
+def test_search_is_exact_not_fuzzy(window, messages):
+    search(window, "fra")
+    assert messages and "fra" in messages[0][1]
+    assert "名單中沒有這個 ID" in messages[0][1]
+
+
+def test_search_cycles_through_duplicate_ids(window):
+    window.ui.edit_broadcaster.setText("")
+    window.ui.edit_broadcaster.editingFinished.emit()
+    first = search(window, "the_streamer")
+    second = search(window, "the_streamer")
+    third = search(window, "the_streamer")
+    assert first != second and third == first
+
+
+@pytest.mark.parametrize(
+    ("setup", "query", "reason"),
+    [
+        (lambda w: None, "the_streamer", "實況主"),
+        (lambda w: w.ui.chk_free_trial.setChecked(True), "grace", "篩選條件"),
+    ],
+)
+def test_search_explains_why_not_listed(window, messages, setup, query, reason):
+    setup(window)
+    search(window, query)
+    assert reason in messages[-1][1]
+
+
+def test_search_explains_drawn(window, messages):
+    draw_n(window, "公仔", 1)
+    (winner,) = winner_names(window)
+    search(window, winner)
+    assert "已經中獎" in messages[-1][1]

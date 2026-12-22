@@ -32,10 +32,16 @@ from PySide6.QtWidgets import (
 )
 
 from . import i18n
-from .i18n import LANGUAGES, months_text, tr
+from .i18n import LANGUAGES, MESSAGES, months_text, tr
 from .loader import SubscriberFileError, exclude_user, guess_broadcaster, load_subscribers
 from .models import TIERS, MonthField, MonthRange, Prize, Subscriber, Winner
-from .prizes import PrizeFileError, load_prizes, save_winners
+from .prizes import (
+    PrizeFileError,
+    add_prize,
+    load_prizes,
+    returned_prize_name,
+    save_winners,
+)
 from .raffle import DEFAULT_MONTH_RANGES, Entry, RaffleSettings, draw, eligible_entries
 
 PACKAGE_DIR = Path(__file__).resolve().parent
@@ -478,6 +484,13 @@ class MainWindow:
         ui.btn_draw_all.clicked.connect(_no_args(self._draw_all_of_prize))
         ui.btn_winners_clear.clicked.connect(_no_args(self._clear_winners))
         ui.btn_winners_save.clicked.connect(_no_args(self._save_winners))
+        ui.table_winners.itemSelectionChanged.connect(_no_args(self._update_actions))
+        ui.btn_donate.clicked.connect(_no_args(lambda: self._return_prize(redraw=False)))
+        ui.btn_redraw.clicked.connect(_no_args(lambda: self._return_prize(redraw=True)))
+
+        # 搜尋訂閱者
+        ui.btn_search.clicked.connect(_no_args(self._search_subscriber))
+        ui.edit_search.returnPressed.connect(_no_args(self._search_subscriber))
 
     # ------------------------------------------------------------- 抽獎設定
 
@@ -546,6 +559,9 @@ class MainWindow:
         self.ui.btn_draw_all.setEnabled(can_draw)
         self.ui.btn_winners_save.setEnabled(bool(self._winners))
         self.ui.btn_winners_clear.setEnabled(bool(self._winners))
+        has_winner = self._selected_winner_row() != -1
+        self.ui.btn_donate.setEnabled(has_winner)
+        self.ui.btn_redraw.setEnabled(has_winner)
 
     # ------------------------------------------------------------- 月數區段表格
 
@@ -766,6 +782,77 @@ class MainWindow:
         _fit_columns(table)
         table.scrollToBottom()
         self._update_actions()
+
+    def _selected_winner_row(self) -> int:
+        rows = self.ui.table_winners.selectionModel().selectedRows()
+        if not rows:
+            return -1
+        row = rows[0].row()
+        return row if 0 <= row < len(self._winners) else -1
+
+    def _return_prize(self, *, redraw: bool) -> None:
+        """把選取得獎者的獎品退回獎品清單（名稱加上「- 捐出來」或「- 重抽」）。
+
+        捐出來：此人維持已中獎狀態，不會再被抽到。
+        重抽：此人重新加入抽獎名單。
+        """
+        row = self._selected_winner_row()
+        if row == -1:
+            return
+        winner = self._winners.pop(row)
+        mark_key = "prize.mark.redraw" if redraw else "prize.mark.donate"
+        all_marks = [
+            text
+            for key in ("prize.mark.donate", "prize.mark.redraw")
+            for text in MESSAGES[key].values()
+        ]
+        name = returned_prize_name(winner.prize, tr(mark_key), all_marks)
+        prize_row = add_prize(self._prizes, name)
+        if redraw:
+            self._drawn.discard(winner.username.casefold())
+        if self._banner_winner == (winner.username, winner.prize):
+            self._banner_winner = None
+            self._render_banner()
+        self._render_prizes(prize_row)
+        self._render_winners()
+        # 清掉選取，避免連按時誤把下一位得獎者也退回
+        self.ui.table_winners.clearSelection()
+        self.refresh()
+
+    # ------------------------------------------------------------- 搜尋
+
+    def _search_subscriber(self) -> None:
+        """精準搜尋 ID（不分大小寫）並跳到該列；重複按會跳到下一筆同 ID 的資料。"""
+        query = self.ui.edit_search.text().strip()
+        if not query:
+            return
+        key = query.casefold()
+        model = self._sub_model
+        matches = [r for r in range(model.rowCount()) if model.item(r, 0).text().casefold() == key]
+        if not matches:
+            QMessageBox.information(
+                self.ui,
+                tr("msg.notice"),
+                tr("msg.search_not_found", id=query, reason=tr(self._not_listed_reason(key))),
+            )
+            return
+        table = self.ui.table_subs
+        current = table.currentIndex().row()
+        target = next((r for r in matches if r > current), matches[0])
+        index = model.index(target, 0)
+        table.selectRow(target)
+        table.setCurrentIndex(index)
+        table.scrollTo(index, QAbstractItemView.ScrollHint.PositionAtCenter)
+
+    def _not_listed_reason(self, key: str) -> str:
+        """ID 不在目前名單上的原因（翻譯 key）。"""
+        if not any(s.username.casefold() == key for s in self._subscribers):
+            return "search.missing"
+        if self.ui.edit_broadcaster.text().strip().casefold() == key:
+            return "search.broadcaster"
+        if key in self._drawn:
+            return "search.drawn"
+        return "search.filtered"
 
     def _clear_winners(self) -> None:
         """清除中獎名單，已中獎的人重新回到抽獎名單。"""

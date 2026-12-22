@@ -184,6 +184,27 @@
          </layout>
         </item>
         <item>
+         <layout class="QHBoxLayout" name="row_search">
+          <item>
+           <widget class="QLineEdit" name="edit_search">
+            <property name="placeholderText">
+             <string>輸入完整 ID</string>
+            </property>
+            <property name="clearButtonEnabled">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="btn_search">
+            <property name="text">
+             <string>搜尋</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </item>
+        <item>
          <widget class="QTableView" name="table_subs"/>
         </item>
         <item>
@@ -560,6 +581,20 @@
              </size>
             </property>
            </spacer>
+          </item>
+          <item>
+           <widget class="QPushButton" name="btn_donate">
+            <property name="text">
+             <string>捐出來</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="btn_redraw">
+            <property name="text">
+             <string>重抽</string>
+            </property>
+           </widget>
           </item>
          </layout>
         </item>

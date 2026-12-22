@@ -88,6 +88,31 @@ MESSAGES: dict[str, dict[str, str]] = {
         "{drawable} eligible / {total} rows",
         "抽選対象 {drawable} 人／名簿 {total} 件",
     ),
+    "ui.edit_search.placeholder": _m("輸入完整 ID", "Exact ID", "ID を完全一致で入力"),
+    "ui.btn_search": _m("搜尋", "Find", "検索"),
+    "msg.search_not_found": _m(
+        "找不到「{id}」：{reason}",
+        "“{id}” not found: {reason}",
+        "「{id}」が見つかりません：{reason}",
+    ),
+    "search.missing": _m(
+        "名單中沒有這個 ID", "this ID is not in the list", "名簿にこの ID はありません"
+    ),
+    "search.broadcaster": _m(
+        "這是實況主帳號，已排除",
+        "it is the broadcaster account, which is excluded",
+        "配信者のアカウントのため除外されています",
+    ),
+    "search.drawn": _m(
+        "已經中獎（或已捐出），不在抽獎名單中",
+        "already won (or gave a prize back), so it is no longer in the draw",
+        "すでに当選済み（または辞退済み）のため対象外です",
+    ),
+    "search.filtered": _m(
+        "不符合目前的篩選條件（層級、月數或排除設定）",
+        "it does not match the current filters (tier, months or exclusions)",
+        "現在の条件（ティア・月数・除外設定）に該当しません",
+    ),
     "header.id": _m("ID", "ID", "ID"),
     "header.months": _m("月份", "Months", "月数"),
     "header.tier": _m("層級", "Tier", "ティア"),
@@ -149,6 +174,24 @@ MESSAGES: dict[str, dict[str, str]] = {
         "Draw winners for every remaining unit of the selected prize",
         "選択した景品の残りをすべて抽選します",
     ),
+    "ui.btn_donate": _m("捐出來", "Give back", "辞退"),
+    "ui.btn_donate.tip": _m(
+        "選取的得獎者放棄獎品：獎品回到獎品清單（名稱加上「- 捐出來」），此人不會再被抽到",
+        "The selected winner gives the prize back: it returns to the prize list "
+        "(marked “- Given back”) and this person will not be drawn again",
+        "選択した当選者が景品を辞退します：景品は景品リストに戻り（「- 辞退」付き）、"
+        "この人は再度抽選されません",
+    ),
+    "ui.btn_redraw": _m("重抽", "Redraw", "再抽選"),
+    "ui.btn_redraw.tip": _m(
+        "取消選取的得獎者：獎品回到獎品清單（名稱加上「- 重抽」），此人重新加入抽獎",
+        "Cancel the selected win: the prize returns to the prize list (marked “- Redraw”) "
+        "and this person can be drawn again",
+        "選択した当選を取り消します：景品は景品リストに戻り（「- 再抽選」付き）、"
+        "この人は再び抽選対象になります",
+    ),
+    "prize.mark.donate": _m("捐出來", "Given back", "辞退"),
+    "prize.mark.redraw": _m("重抽", "Redraw", "再抽選"),
     "banner.hint": _m(
         "選好獎品後按「分子滾出來」",
         "Select a prize, then click “Draw one”",
